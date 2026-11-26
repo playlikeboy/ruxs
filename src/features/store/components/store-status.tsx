@@ -14,7 +14,7 @@ const TONE: Record<StoreOrderStatus, string> = {
 
 /** Order status as word plus colour. */
 export function StoreStatusPill({ status, label, className }: { status: StoreOrderStatus; label: string; className?: string }) {
-  return <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold", TONE[status], className)}>{label}</span>;
+  return <span className={cn("inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[13px] font-semibold leading-5", TONE[status], className)}>{label}</span>;
 }
 
 /** "Paid online", "Pay on delivery", "Refund due"… */

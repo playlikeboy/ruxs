@@ -62,7 +62,7 @@ export function WishlistButton({
         disabled={pending}
         aria-pressed={on}
         className={cn(
-          "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-kids-ink/15 bg-white px-4 text-sm font-semibold text-kids-ink transition hover:border-kids-ink/40 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink",
+          "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-kids-ink/15 bg-white px-4 text-[15px] font-semibold text-kids-ink transition hover:border-kids-ink/40 active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink",
           className
         )}
       >
@@ -81,7 +81,7 @@ export function WishlistButton({
       aria-pressed={on}
       aria-label={`Save ${name} to wishlist`}
       className={cn(
-        "flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-xs transition hover:bg-kids-cream active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink",
+        "flex h-11 w-11 items-center justify-center rounded-full bg-white transition hover:bg-kids-cream active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink",
         className
       )}
     >

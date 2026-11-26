@@ -6,7 +6,10 @@ import { useRouter } from "next/navigation";
 import { CreditCard, Undo2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { cancelMyStoreOrder, requestStoreReturn, startStoreOrderPayment } from "@/features/store/actions";
-import { kidsPrimaryButton, kidsSecondaryButton } from "@/features/kids/components/kids-ui";
+import { actionClass } from "@/components/app-ui/tone";
+
+const kidsPrimaryButton = actionClass("kids", "primary");
+const kidsSecondaryButton = actionClass("kids", "secondary");
 import { useStoreRazorpay } from "./use-store-razorpay";
 
 /** Opens Razorpay again for an unpaid online order that is still on hold. */
@@ -97,10 +100,10 @@ export function CancelStoreOrderButton({ orderId, paid }: { orderId: string; pai
               aria-describedby={`${id}-text`}
               className="w-full max-w-md rounded-t-3xl bg-white p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-kids-ink"
             >
-              <h2 id={`${id}-title`} className="font-kids text-xl font-semibold">
+              <h2 id={`${id}-title`} className="font-kids text-[17px] font-semibold">
                 Cancel this order?
               </h2>
-              <p id={`${id}-text`} className="mt-1.5 text-sm text-kids-ink/70">
+              <p id={`${id}-text`} className="mt-1.5 text-[15px] text-kids-ink/75">
                 {paid
                   ? "The items go back on the shelf and your payment is marked for refund."
                   : "The items go back on the shelf. You can order again any time."}
@@ -114,7 +117,7 @@ export function CancelStoreOrderButton({ orderId, paid }: { orderId: string; pai
                   onClick={cancel}
                   disabled={pending}
                   aria-busy={pending}
-                  className="inline-flex min-h-11 items-center justify-center rounded-full bg-bad px-5 text-sm font-bold text-white transition hover:bg-bad/90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bad"
+                  className="inline-flex min-h-12 items-center justify-center rounded-full bg-bad px-5 text-[15px] font-semibold text-white transition hover:bg-bad/90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bad"
                 >
                   {pending ? "Cancelling…" : "Cancel order"}
                 </button>
@@ -170,7 +173,7 @@ export function RequestReturnForm({ orderId }: { orderId: string }) {
 
   return (
     <form onSubmit={submit} noValidate>
-      <label htmlFor={`${id}-reason`} className="text-sm font-semibold">
+      <label htmlFor={`${id}-reason`} className="text-[15px] font-semibold">
         Why are you returning this order?
       </label>
       <textarea
@@ -191,7 +194,7 @@ export function RequestReturnForm({ orderId }: { orderId: string }) {
           {error}
         </p>
       ) : (
-        <p id={`${id}-hint`} className="mt-1 text-xs text-kids-ink/70">
+        <p id={`${id}-hint`} className="mt-1 text-[13px] text-kids-ink/75">
           The return covers the whole order. RUXs reviews it and replies here.
         </p>
       )}

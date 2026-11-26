@@ -1,50 +1,38 @@
 import Link from "next/link";
-import { Clock } from "lucide-react";
-import { AppIcon } from "@/components/ui/app-icon";
 import { CoverArt } from "@/components/ui/cover-art";
-import { formatINR } from "@/core/money";
-import { formatAgeBadge, KIDS_FORMATS } from "@/core/kids";
-import { KidsVideoButton } from "./kids-video-dialog";
-import { KidsRating } from "./kids-ui";
+import { Pill } from "@/components/app-ui/pill";
+import { PriceTag } from "@/components/app-ui/price-tag";
 import type { KidsActivityItem } from "../types";
 
-/** One class: what it is, who teaches it, when it fits, what it costs. */
+/** One class: cover, title, one meta line, price. At most one Pill ("New"). */
 export function KidsActivityCard({ item }: { item: KidsActivityItem }) {
   const price = item.trialPricePaise ?? item.pricePaise;
   const href = `/app/kids/services/${item.id}`;
+  const isNew = item.vendor.reviewCount <= 0;
+  const meta = [
+    item.vendor.name,
+    `Ages ${item.ageMin}–${item.ageMax}`,
+    isNew ? null : item.vendor.rating.toFixed(1),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <article className="group relative flex gap-3.5 rounded-[20px] border border-kids-ink/10 bg-white p-3.5 transition-[border-color,box-shadow,transform] duration-200 hover:border-kids-ink/25 hover:shadow-[0_4px_16px_rgba(23,71,55,0.06)] motion-reduce:transform-none motion-reduce:transition-none">
-      <CoverArt theme={item.category} className="h-24 w-24 shrink-0 rounded-[16px] shadow-xs" />
-      <div className="flex min-w-0 flex-1 flex-col py-0.5">
-        <h3 className="line-clamp-2 text-base font-semibold leading-snug text-kids-ink">
-          <Link href={href} className="after:absolute after:inset-0 after:rounded-[20px]">
+    <article className="group relative flex gap-3 rounded-[20px] border border-kids-ink/10 bg-white p-3 transition-colors hover:border-kids-ink/25 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-kids-ink">
+      <CoverArt theme={item.category} className="h-20 w-20 shrink-0 rounded-control" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-kids-ink">
+          <Link href={href} className="after:absolute after:inset-0 after:rounded-[20px] after:content-[''] focus-visible:outline-none">
             {item.name}
           </Link>
         </h3>
-        <p className="mt-0.5 truncate text-sm text-kids-ink/60">
-          {item.vendor.name} · {item.vendor.area}
+        <p className="mt-0.5 truncate text-[13px] tabular-nums text-kids-ink/75">
+          {meta}
+          {!isNew && <span className="sr-only"> out of 5, {item.vendor.reviewCount} {item.vendor.reviewCount === 1 ? "review" : "reviews"}</span>}
         </p>
-        <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="inline-flex items-center gap-1 rounded-full bg-kids-peach/40 px-2.5 py-0.5 font-semibold text-kids-ink">
-            <span aria-hidden="true">🐣</span> {formatAgeBadge(item.ageMin, item.ageMax)}
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-kids-ink/[0.05] px-2 py-0.5 font-medium text-kids-ink/70">
-            <Clock className="h-3 w-3" aria-hidden="true" />{item.durationMinutes}m
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-kids-sky/40 px-2 py-0.5 font-medium text-kids-ink">
-            <AppIcon name={item.format} className="h-3 w-3" />{KIDS_FORMATS[item.format].label}
-          </span>
-          <KidsRating rating={item.vendor.rating} reviewCount={item.vendor.reviewCount} />
-        </p>
-        <div className="mt-auto flex items-end justify-between gap-2 pt-2.5">
-          <p className="min-w-0 leading-tight">
-            <span className="block text-base font-extrabold tabular-nums text-kids-ink">{formatINR(price)}</span>
-            <span className="block text-xs font-semibold text-kids-ink/65">{item.trialPricePaise ? "trial session" : "per session"}</span>
-          </p>
-          <span className="relative z-10 shrink-0">
-            <KidsVideoButton url={item.previewVideoUrl} title={item.name} />
-          </span>
+        <div className="mt-auto flex items-end justify-between gap-2 pt-2">
+          <PriceTag paise={price} unit={item.trialPricePaise ? "trial session" : "per session"} tone="kids" />
+          {isNew && <Pill tone="good">New</Pill>}
         </div>
       </div>
     </article>

@@ -38,15 +38,20 @@ export function CategoryTile({ id, label, href, tint }: { id: string; label: str
   const icon = useRef<IconHandle>(null);
   const play = () => icon.current?.startAnimation();
   return (
-    <Link href={href} onMouseEnter={play} onPointerDown={play} className="group flex flex-col items-center gap-1.5 text-center">
+    <Link
+      href={href}
+      onMouseEnter={play}
+      onPointerDown={play}
+      className="group flex flex-col items-center gap-1.5 rounded-control text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
       <span
-        className="flex h-16 w-16 items-center justify-center rounded-[20px] text-brand-deep transition-transform duration-150 group-active:scale-95"
+        className="flex h-16 w-16 items-center justify-center rounded-card text-brand-deep transition-transform duration-150 group-active:scale-95 motion-reduce:transform-none"
         style={{ backgroundColor: tint ?? "var(--app-canvas)" }}
         aria-hidden="true"
       >
         <TileIcon id={id} iconRef={icon} />
       </span>
-      <span className="line-clamp-2 text-[12px] font-medium leading-tight text-ink">{label}</span>
+      <span className="line-clamp-2 text-[13px] font-medium leading-tight text-ink">{label}</span>
     </Link>
   );
 }

@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronRight, Clock, MapPin, UsersRound } from "lucide-react";
+import { ChevronDown, LogIn, UsersRound } from "lucide-react";
 import { CoverArt } from "@/components/ui/cover-art";
 import { getKidsServiceById, getMyChildren } from "@/features/kids/queries";
 import { hexclave } from "@/lib/auth/hexclave";
 import { ServiceBookingForm } from "@/features/kids/components/service-booking-form";
-import { KidsBackLink, KidsTag, kidsCard, kidsPrimaryButton } from "@/features/kids/components/kids-ui";
+import { ScreenHeader } from "@/components/app-ui/screen-header";
+import { ListGroup, ListRow } from "@/components/app-ui/list-row";
+import { PriceTag } from "@/components/app-ui/price-tag";
+import { AppEmptyState } from "@/components/app-ui/empty-state";
+import { actionClass } from "@/components/app-ui/tone";
 import { formatAgeRange, formatClassesList } from "@/core/kids/age-eligibility";
-import { formatINR } from "@/core/money";
 import { getSlotCalendar } from "@/features/bookings/queries";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -39,66 +42,77 @@ export default async function KidsServiceDetailPage({ params }: { params: Promis
   const classes = (data.service.suitableClasses as string[] | null) ?? [];
   const classText = classes.length > 0 ? formatClassesList(classes) : "";
 
+  const modes = data.service.deliveryModes.map((m) => MODE_LABEL[m] ?? m).join(" or ");
+  const facts = [`${ageText}${classText ? ` · ${classText}` : ""}`, `${data.service.durationMinutes} min`, modes].filter(Boolean).join(" · ");
+  const sub = ["Taught by", data.vendor.area].filter(Boolean).join(" · ");
+
   return (
-    <div className="space-y-3">
-      <KidsBackLink href="/app/kids/activities" label="Classes" />
+    <>
+      <ScreenHeader tone="kids" bleed title="Class" back="/app/kids/activities" backLabel="Back to Classes" />
 
-      <section className={`${kidsCard} group overflow-hidden`}>
-        <CoverArt theme={`${data.category.id} ${data.category.name}`} label={data.category.name} className="h-36 w-full" />
-        <div className="p-5">
-          <p className="text-sm font-medium text-kids-ink/60">{data.category.name}</p>
-          <h1 className="mt-0.5 font-kids text-[28px] font-semibold leading-tight tracking-tight">{data.service.title}</h1>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <KidsTag><UsersRound className="h-3.5 w-3.5" aria-hidden="true" />{ageText}{classText ? ` · ${classText}` : ""}</KidsTag>
-            <KidsTag><Clock className="h-3.5 w-3.5" aria-hidden="true" />{data.service.durationMinutes} min</KidsTag>
-            {data.service.deliveryModes.map((m) => <KidsTag key={m}>{MODE_LABEL[m] ?? m}</KidsTag>)}
+      <div className="space-y-8 pb-4">
+        <section aria-labelledby="class-title">
+          <div className="-mx-4">
+            <CoverArt theme={`${data.category.id} ${data.category.name}`} label={data.category.name} className="h-36 w-full" />
           </div>
-          {data.service.description && <p className="mt-4 text-[15px] leading-relaxed text-kids-ink/75">{data.service.description}</p>}
-          <p className="mt-4 border-t border-kids-ink/10 pt-4">
-            <span className="text-2xl font-bold tabular-nums">{formatINR(data.service.pricePaise)}</span>
-            <span className="ml-1.5 text-sm text-kids-ink/60">per session, paid at the class</span>
-          </p>
-        </div>
-      </section>
+          <h2 id="class-title" className="mt-4 font-kids text-[22px] font-semibold leading-tight text-kids-ink">{data.service.title}</h2>
+          <p className="mt-1 text-[15px] tabular-nums text-kids-ink/75">{facts}</p>
+          <PriceTag paise={data.service.pricePaise} unit="per session, paid at the class" size="lg" tone="kids" className="mt-3" />
+        </section>
 
-      <Link href={`/app/kids/providers/${data.vendor.slug}`} className={`${kidsCard} flex items-center gap-3 p-4 hover:border-kids-ink/25`}>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[13px] text-kids-ink/60">Taught by</span>
-          <span className="block font-semibold">{data.vendor.name}</span>
-          <span className="mt-0.5 flex items-center gap-1 text-[13px] text-kids-ink/60">
-            <MapPin className="h-3.5 w-3.5" aria-hidden="true" />{data.vendor.area}{data.profile?.headline ? ` · ${data.profile.headline}` : ""}
-          </span>
-        </span>
-        <ChevronRight className="h-5 w-5 text-kids-ink/40" aria-hidden="true" />
-      </Link>
+        <ListGroup tone="kids" label="Class details">
+          <ListRow tone="kids" icon={UsersRound} title={data.vendor.name} sub={sub} href={`/app/kids/providers/${data.vendor.slug}`} />
+          {data.service.description && (
+            <li>
+              <details className="group">
+                <summary className="flex min-h-14 cursor-pointer list-none items-start gap-3 px-4 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kids-ink [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold text-kids-ink">About this class</span>
+                    <span className="mt-0.5 line-clamp-3 text-[15px] leading-relaxed text-kids-ink/75 group-open:hidden">{data.service.description}</span>
+                  </span>
+                  <ChevronDown className="mt-0.5 h-5 w-5 shrink-0 text-kids-ink/40 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+                </summary>
+                <p className="whitespace-pre-line px-4 pb-4 text-[15px] leading-relaxed text-kids-ink/75">{data.service.description}</p>
+              </details>
+            </li>
+          )}
+        </ListGroup>
 
-      {user ? (
-        <ServiceBookingForm
-          service={{
-            id: data.service.id,
-            title: data.service.title,
-            description: data.service.description,
-            minAge: data.service.minAge,
-            maxAge: data.service.maxAge,
-            suitableClasses: classes,
-            durationMinutes: data.service.durationMinutes,
-            deliveryModes: data.service.deliveryModes,
-            pricePaise: data.service.pricePaise,
-            materialFeePolicy: data.service.materialFeePolicy,
-            materialFeePaise: data.service.materialFeePaise,
-            vendor: { id: data.vendor.id, name: data.vendor.name, slug: data.vendor.slug, area: data.vendor.area },
-            materials: data.materials,
-          }}
-          childProfiles={children}
-          calendar={calendar}
-        />
-      ) : (
-        <div className={`${kidsCard} p-6 text-center`}>
-          <h2 className="text-lg font-semibold">Sign in to book</h2>
-          <p className="mt-1 text-sm text-kids-ink/65">Pick your child, choose a time, and the teacher confirms it.</p>
-          <Link href={`/sign-in?next=/app/kids/services/${data.service.id}`} className={`${kidsPrimaryButton} mt-4`}>Sign in</Link>
-        </div>
-      )}
-    </div>
+        {user ? (
+          <ServiceBookingForm
+            service={{
+              id: data.service.id,
+              title: data.service.title,
+              description: data.service.description,
+              minAge: data.service.minAge,
+              maxAge: data.service.maxAge,
+              suitableClasses: classes,
+              durationMinutes: data.service.durationMinutes,
+              deliveryModes: data.service.deliveryModes,
+              pricePaise: data.service.pricePaise,
+              materialFeePolicy: data.service.materialFeePolicy,
+              materialFeePaise: data.service.materialFeePaise,
+              vendor: { id: data.vendor.id, name: data.vendor.name, slug: data.vendor.slug, area: data.vendor.area },
+              materials: data.materials,
+            }}
+            childProfiles={children}
+            calendar={calendar}
+          />
+        ) : (
+          <AppEmptyState
+            tone="kids"
+            framed
+            icon={LogIn}
+            title="Sign in to book"
+            body="Pick your child and a time; the teacher confirms it."
+            action={
+              <Link href={`/sign-in?next=/app/kids/services/${data.service.id}`} className={actionClass("kids")}>
+                Sign in
+              </Link>
+            }
+          />
+        )}
+      </div>
+    </>
   );
 }

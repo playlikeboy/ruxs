@@ -31,7 +31,7 @@ export function PlanDays({ subscriptionId, days }: { subscriptionId: string; day
   }
 
   return (
-    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+    <div className="-mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {days.map((d) => {
         const on = d.scheduled && !d.skipped;
         return (
@@ -42,7 +42,7 @@ export function PlanDays({ subscriptionId, days }: { subscriptionId: string; day
             onClick={() => change(d.date, d.skipped ? "deliver" : "skip")}
             aria-label={`${d.weekday} ${d.dayNum}: ${!d.scheduled ? "no delivery" : d.locked ? (on ? "delivering, changes closed" : "skipped, changes closed") : d.skipped ? "skipped, tap to restore" : "delivering, tap to skip"}`}
             className={
-              "flex w-[60px] shrink-0 flex-col items-center rounded-2xl border py-2.5 transition active:scale-95 disabled:active:scale-100 " +
+              "flex w-[60px] shrink-0 flex-col items-center rounded-control border py-2 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-95 disabled:active:scale-100 motion-reduce:transform-none " +
               (!d.scheduled
                 ? "border-dashed border-line text-muted/60"
                 : on
@@ -50,9 +50,9 @@ export function PlanDays({ subscriptionId, days }: { subscriptionId: string; day
                   : "border-bad/20 bg-blush text-bad")
             }
           >
-            <span className="text-[11px] font-semibold uppercase">{d.weekday}</span>
-            <span className="text-lg font-semibold tabular-nums text-ink">{d.dayNum}</span>
-            <span className="text-[10px] font-semibold">{!d.scheduled ? "—" : d.locked ? "Locked" : on ? "On" : "Skip"}</span>
+            <span className="text-[13px] font-semibold">{d.weekday}</span>
+            <span className="text-[17px] font-semibold tabular-nums text-ink">{d.dayNum}</span>
+            <span className="text-[13px] font-semibold">{!d.scheduled ? "—" : d.locked ? "Locked" : on ? "On" : "Skip"}</span>
           </button>
         );
       })}
@@ -78,7 +78,7 @@ export function EndPlanButton({ subscriptionId }: { subscriptionId: string }) {
           }
         });
       }}
-      className="text-sm font-semibold text-muted underline-offset-4 hover:text-bad hover:underline disabled:opacity-60"
+      className="-mr-2 inline-flex min-h-11 items-center rounded-control px-2 text-[13px] font-semibold text-muted underline-offset-4 hover:text-bad hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
     >
       {pending ? "Ending…" : "End plan"}
     </button>

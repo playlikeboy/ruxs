@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Check, Clock, MapPin, PenLine, RotateCcw, Star, Truck, XCircle } from "lucide-react";
+import type { ReactNode } from "react";
+import { Check, ChevronDown, PenLine, Star } from "lucide-react";
 import { cn } from "@/components/ui/cn";
 import { getMyStoreOrder } from "@/features/store/queries";
-import { KidsBackLink, kidsCard } from "@/features/kids/components/kids-ui";
+import { StoreBar } from "@/features/store/components/store-bag-link";
+import { ListGroup } from "@/components/app-ui/list-row";
+import { Pill, type PillTone } from "@/components/app-ui/pill";
 import { StoreProductImage } from "@/features/store/components/store-product-card";
 import { StoreStatusPill, paymentLine } from "@/features/store/components/store-status";
 import { CancelStoreOrderButton, PayStoreOrderButton, RequestReturnForm } from "@/features/store/components/store-order-actions";
@@ -20,12 +23,12 @@ const timeOnly = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-
 const dateOnly = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST });
 
 /** Return status as word plus colour, and what happens next. */
-const RETURN_TONE: Record<StoreReturnStatus, string> = {
-  requested: "bg-kids-sunny/60 text-warn",
-  approved: "bg-kids-sky/60 text-kids-ink",
-  received: "bg-kids-sky/60 text-kids-ink",
-  refunded: "bg-kids-mint/70 text-good",
-  rejected: "bg-bad/10 text-bad",
+const RETURN_TONE: Record<StoreReturnStatus, PillTone> = {
+  requested: "warn",
+  approved: "info",
+  received: "info",
+  refunded: "good",
+  rejected: "bad",
 };
 const RETURN_NEXT: Record<StoreReturnStatus, string> = {
   requested: "RUXs is reviewing your request. The answer shows here.",
@@ -37,6 +40,33 @@ const RETURN_NEXT: Record<StoreReturnStatus, string> = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const card = "rounded-[20px] border border-kids-ink/10 bg-white";
+
+/** A disclosure row inside a ListGroup (native details, works without JS). */
+function DetailsRow({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <li>
+      <details className="group">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-[15px] font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kids-ink [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <ChevronDown className="h-5 w-5 shrink-0 text-kids-ink/40 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+        </summary>
+        <div className="space-y-1 break-words px-4 pb-4 text-[15px] leading-relaxed text-kids-ink/75">{children}</div>
+      </details>
+    </li>
+  );
+}
+
+const HEADLINE: Record<string, string> = {
+  awaiting_payment: "Waiting for payment",
+  placed: "Order placed",
+  packed: "Packed and ready",
+  out_for_delivery: "On the way",
+  delivered: "Delivered",
+  cancelled: "Order cancelled",
+  returned: "Order returned",
+};
+
 export default async function StoreOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
@@ -46,80 +76,53 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ id:
   const ended = order.status === "cancelled" || order.status === "returned";
   const awaiting = order.status === "awaiting_payment";
   const paid = order.paymentStatus === "paid";
+  const endedAt = order.status === "cancelled" ? order.cancelledAt : order.status === "returned" ? order.returnedAt : null;
 
   return (
-    <div className="space-y-5">
-      <KidsBackLink href="/app/kids/shop/orders" label="Store orders" />
+    <>
+      <StoreBar title={`Order ${order.orderNumber}`} back="/app/kids/shop/orders" backLabel="Back to orders" titleIsHeading={false} />
+      <div className="space-y-6 pt-4">
+        <header>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="font-kids text-[22px] font-semibold leading-tight">{HEADLINE[order.status] ?? order.statusLabel}</h1>
+            <StoreStatusPill status={order.status} label={order.statusLabel} />
+          </div>
+          <p className="mt-1 text-[13px] tabular-nums text-kids-ink/75">
+            {order.orderNumber} · Ordered <time dateTime={order.createdAt.toISOString()}>{dateTime.format(order.createdAt)}</time>
+          </p>
+        </header>
 
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <StoreStatusPill status={order.status} label={order.statusLabel} />
-          <span className="text-sm tabular-nums text-kids-ink/65">{order.orderNumber}</span>
-        </div>
-        <h1 className="font-kids text-[26px] font-semibold leading-tight tracking-tight">
-          {awaiting
-            ? "Waiting for payment"
-            : order.status === "placed"
-              ? "Order placed"
-              : order.status === "packed"
-                ? "Packed and ready"
-                : order.status === "out_for_delivery"
-                  ? "On the way"
-                  : order.status === "delivered"
-                    ? "Delivered"
-                    : order.status === "cancelled"
-                      ? "Order cancelled"
-                      : "Order returned"}
-        </h1>
-        <p className="text-sm text-kids-ink/65">
-          Ordered <time dateTime={order.createdAt.toISOString()}>{dateTime.format(order.createdAt)}</time>
-        </p>
-      </header>
+        {awaiting && (
+          <section aria-label="Payment" className="space-y-3">
+            {order.canPay && order.payBy ? (
+              <>
+                <p className="text-[15px] font-medium text-warn">
+                  Items held until <time dateTime={order.payBy.toISOString()}>{timeOnly.format(order.payBy)}</time>. Pay before then to place the order.
+                </p>
+                <PayStoreOrderButton orderId={order.id} />
+              </>
+            ) : (
+              <p className="text-[15px] font-medium text-bad">The hold has ended. This order will be cancelled shortly.</p>
+            )}
+          </section>
+        )}
 
-      {awaiting && (
-        <section className={`${kidsCard} space-y-3 p-4`} aria-labelledby="order-pay">
-          <h2 id="order-pay" className="flex items-center gap-2 font-semibold">
-            <Clock className="h-4 w-4 text-warn" aria-hidden="true" /> Payment pending
-          </h2>
-          {order.canPay && order.payBy ? (
-            <>
-              <p className="text-sm text-kids-ink/70">
-                Your items are held until <time dateTime={order.payBy.toISOString()}>{timeOnly.format(order.payBy)}</time>. Pay before then to place the order.
+        {ended && (
+          <section aria-label="Order ended" className="space-y-1 text-[15px]">
+            {endedAt && (
+              <p className="text-kids-ink/75">
+                {order.status === "cancelled" ? "Cancelled" : "Returned"} <time dateTime={endedAt.toISOString()}>{dateTime.format(endedAt)}</time>
               </p>
-              <PayStoreOrderButton orderId={order.id} />
-            </>
-          ) : (
-            <p className="text-sm text-kids-ink/70">The hold has ended. This order will be cancelled shortly and the items put back on sale.</p>
-          )}
-        </section>
-      )}
+            )}
+            {order.cancelReason && <p className="text-kids-ink/75">{order.cancelReason}</p>}
+            {order.paymentStatus === "refund_due" && <p className="font-medium">Your refund is being processed.</p>}
+            {order.paymentStatus === "refunded" && <p className="font-medium text-good">Refunded.</p>}
+          </section>
+        )}
 
-      {ended ? (
-        <section className={`${kidsCard} p-4`} aria-labelledby="order-ended">
-          <h2 id="order-ended" className="flex items-center gap-2 font-semibold text-bad">
-            <XCircle className="h-4 w-4" aria-hidden="true" />
-            {order.status === "cancelled" ? "Cancelled" : "Returned"}
-            {order.status === "cancelled" && order.cancelledAt && (
-              <span className="font-normal text-kids-ink/65">
-                {" "}
-                · <time dateTime={order.cancelledAt.toISOString()}>{dateTime.format(order.cancelledAt)}</time>
-              </span>
-            )}
-            {order.status === "returned" && order.returnedAt && (
-              <span className="font-normal text-kids-ink/65">
-                {" "}
-                · <time dateTime={order.returnedAt.toISOString()}>{dateTime.format(order.returnedAt)}</time>
-              </span>
-            )}
-          </h2>
-          {order.cancelReason && <p className="mt-1 text-sm text-kids-ink/70">{order.cancelReason}</p>}
-          {order.paymentStatus === "refund_due" && <p className="mt-2 text-sm font-medium">Your refund is being processed.</p>}
-          {order.paymentStatus === "refunded" && <p className="mt-2 text-sm font-medium text-good">Refunded.</p>}
-        </section>
-      ) : (
-        !awaiting && (
-          <section className={`${kidsCard} p-4`} aria-labelledby="order-progress">
-            <h2 id="order-progress" className="font-semibold">
+        {!ended && !awaiting && (
+          <section className={`${card} p-4`} aria-labelledby="order-progress">
+            <h2 id="order-progress" className="font-kids text-[17px] font-semibold">
               Progress
             </h2>
             <ol className="mt-3">
@@ -144,27 +147,18 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ id:
                       {step.done && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
                     </span>
                     <div className="min-w-0 pt-0.5">
-                      <p className={cn("text-sm", step.done ? "font-semibold" : "text-kids-ink/60")}>
+                      <p className={cn("text-[15px]", step.done ? "font-semibold" : "text-kids-ink/75")}>
                         {step.label}
                         <span className="sr-only">{step.done ? ", done" : ", not yet"}</span>
                       </p>
                       {step.at && (
-                        <p className="text-xs text-kids-ink/60">
+                        <p className="text-[13px] text-kids-ink/75">
                           <time dateTime={step.at.toISOString()}>{dateTime.format(step.at)}</time>
                         </p>
                       )}
-                      {step.status === "out_for_delivery" && step.done && (
-                        <p className="mt-0.5 flex items-start gap-1.5 text-xs text-kids-ink/70">
-                          <Truck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span className="min-w-0 break-words">
-                            Shipped by {order.shippedBy}
-                            {order.trackingNumber && (
-                              <>
-                                {" · Tracking "}
-                                <span className="select-all font-semibold tabular-nums text-kids-ink">{order.trackingNumber}</span>
-                              </>
-                            )}
-                          </span>
+                      {step.status === "out_for_delivery" && step.done && order.trackingNumber && (
+                        <p className="mt-0.5 break-words text-[13px] text-kids-ink/75">
+                          Tracking <span className="select-all font-semibold tabular-nums text-kids-ink">{order.trackingNumber}</span>
                         </p>
                       )}
                     </div>
@@ -172,159 +166,148 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ id:
                 );
               })}
             </ol>
-            {(order.status === "placed" || order.status === "packed" || order.status === "out_for_delivery") && (order.etaLabel || order.dispatchDays > 0) && (
-              <p className="mt-3 text-sm text-kids-ink/70">
-                {order.status === "placed" && order.dispatchDays > 0 && (
-                  <>
-                    RUXs packs and sends orders within {order.dispatchDays} {order.dispatchDays === 1 ? "day" : "days"}.{" "}
-                  </>
-                )}
-                {order.etaLabel &&
-                  (order.etaMaxDays != null && order.etaMaxDays <= 0
-                    ? "It arrives the day it is sent."
-                    : order.status === "out_for_delivery"
-                      ? `It usually arrives ${order.etaLabel} after it is sent.`
-                      : `Once sent, it arrives in ${order.etaLabel}.`)}
+            {(order.status === "placed" || order.status === "packed" || order.status === "out_for_delivery") && order.etaLabel && (
+              <p className="mt-3 text-[13px] text-kids-ink/75">
+                {order.etaMaxDays != null && order.etaMaxDays <= 0
+                  ? "It arrives the day it is sent."
+                  : order.status === "out_for_delivery"
+                    ? `It usually arrives ${order.etaLabel} after it is sent.`
+                    : `Once sent, it arrives in ${order.etaLabel}.`}
               </p>
             )}
           </section>
-        )
-      )}
+        )}
 
-      {(order.returnRequest || order.canRequestReturn) && (
-        <section className={`${kidsCard} p-4`} aria-labelledby="order-return">
-          <h2 id="order-return" className="flex flex-wrap items-center gap-2 font-semibold">
-            <RotateCcw className="h-4 w-4 text-kids-ink/60" aria-hidden="true" /> Return
-            {order.returnRequest && (
-              <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold", RETURN_TONE[order.returnRequest.status])}>
-                {order.returnRequest.statusLabel}
-              </span>
-            )}
+        <section className={`${card} p-4`} aria-labelledby="order-items">
+          <h2 id="order-items" className="font-kids text-[17px] font-semibold">
+            Items
           </h2>
-          {order.returnRequest && (
-            <div className="mt-2 space-y-1.5 text-sm">
-              <p className="text-kids-ink/75">{RETURN_NEXT[order.returnRequest.status]}</p>
-              {order.returnRequest.note && (
-                <p className="rounded-[12px] bg-kids-cream px-3 py-2">
-                  <span className="font-semibold">From RUXs: </span>
-                  {order.returnRequest.note}
-                </p>
-              )}
-              <p className="break-words text-kids-ink/75">
-                <span className="font-semibold text-kids-ink">Your reason: </span>
-                {order.returnRequest.reason}
-              </p>
-              <p className="text-xs text-kids-ink/65">
-                Requested <time dateTime={order.returnRequest.createdAt.toISOString()}>{dateTime.format(order.returnRequest.createdAt)}</time>
-                {order.returnRequest.updatedAt.getTime() !== order.returnRequest.createdAt.getTime() && (
-                  <>
-                    {" · updated "}
-                    <time dateTime={order.returnRequest.updatedAt.toISOString()}>{dateTime.format(order.returnRequest.updatedAt)}</time>
-                  </>
-                )}
-              </p>
-            </div>
-          )}
-          {order.canRequestReturn && (
-            <div className={order.returnRequest ? "mt-3 border-t border-kids-ink/10 pt-3" : "mt-2"}>
-              <p className="mb-3 text-sm text-kids-ink/75">
-                {order.returnRequest ? "You can send a new request" : "Something not right? You can ask to return this order"}
-                {order.returnUntil ? (
-                  <>
-                    {" until "}
-                    <time dateTime={order.returnUntil.toISOString()}>{dateOnly.format(order.returnUntil)}</time>.
-                  </>
-                ) : (
-                  "."
-                )}
-              </p>
-              <RequestReturnForm orderId={order.id} />
-            </div>
-          )}
-        </section>
-      )}
-
-      <section className={`${kidsCard} p-4`} aria-labelledby="order-items">
-        <h2 id="order-items" className="font-semibold">
-          Items
-        </h2>
-        <ul className="mt-2 divide-y divide-kids-ink/10">
-          {order.items.map((item) => (
-            <li key={item.id} className="flex items-center gap-3 py-3">
-              <StoreProductImage src={item.image} alt="" className="h-12 w-12 shrink-0 rounded-[10px]" />
-              <div className="min-w-0 flex-1">
-                {item.productSlug ? (
-                  <Link href={`/app/kids/shop/p/${item.productSlug}`} className="line-clamp-2 text-sm font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-kids-ink">
-                    {item.name}
-                  </Link>
-                ) : (
-                  <p className="line-clamp-2 text-sm font-semibold">{item.name}</p>
-                )}
-                <p className="text-xs tabular-nums text-kids-ink/65">
-                  {item.qty} × {formatINR(item.unitPricePaise)}
-                </p>
-                {item.myRating != null ? (
-                  <p className="mt-1 flex items-center gap-1 text-xs text-kids-ink/70">
-                    <Star className="h-3.5 w-3.5 fill-kids-sunny text-warn" aria-hidden="true" />
-                    You rated this {item.myRating} out of 5
-                  </p>
-                ) : (
-                  item.canReview &&
-                  item.productSlug && (
+          <ul role="list" className="mt-2 divide-y divide-kids-ink/10">
+            {order.items.map((item) => (
+              <li key={item.id} className="flex items-center gap-3 py-3">
+                <StoreProductImage src={item.image} alt="" className="h-12 w-12 shrink-0 rounded-control" />
+                <div className="min-w-0 flex-1">
+                  {item.productSlug ? (
                     <Link
-                      href={`/app/kids/shop/p/${item.productSlug}#reviews`}
-                      className="mt-1 inline-flex min-h-10 items-center gap-1.5 rounded-full text-sm font-semibold text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      href={`/app/kids/shop/p/${item.productSlug}`}
+                      className="line-clamp-2 text-[15px] font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-kids-ink"
                     >
-                      <PenLine className="h-4 w-4" aria-hidden="true" /> Write a review
+                      {item.name}
                     </Link>
-                  )
-                )}
-              </div>
-              <span className="shrink-0 text-sm font-bold tabular-nums">{formatINR(item.lineTotalPaise)}</span>
-            </li>
-          ))}
-        </ul>
-        <dl className="mt-2 space-y-1.5 border-t border-kids-ink/10 pt-3 text-sm">
-          <div className="flex justify-between gap-3">
-            <dt className="text-kids-ink/70">Items</dt>
-            <dd className="tabular-nums">{formatINR(order.subtotalPaise)}</dd>
-          </div>
-          {order.discountPaise > 0 && (
-            <div className="flex justify-between gap-3 font-medium text-good">
-              <dt>Coupon{order.couponCode ? ` ${order.couponCode}` : ""}</dt>
-              <dd className="tabular-nums">−{formatINR(order.discountPaise)}</dd>
+                  ) : (
+                    <p className="line-clamp-2 text-[15px] font-semibold">{item.name}</p>
+                  )}
+                  <p className="text-[13px] tabular-nums text-kids-ink/75">
+                    {item.qty} × {formatINR(item.unitPricePaise)}
+                  </p>
+                  {item.myRating != null ? (
+                    <p className="mt-1 flex items-center gap-1 text-[13px] text-kids-ink/75">
+                      <Star className="h-3.5 w-3.5 fill-kids-sunny text-warn" aria-hidden="true" />
+                      You rated this {item.myRating} out of 5
+                    </p>
+                  ) : (
+                    item.canReview &&
+                    item.productSlug && (
+                      <Link
+                        href={`/app/kids/shop/p/${item.productSlug}#reviews`}
+                        className="mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-full text-[15px] font-semibold text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      >
+                        <PenLine className="h-4 w-4" aria-hidden="true" /> Write a review
+                      </Link>
+                    )
+                  )}
+                </div>
+                <span className="shrink-0 text-[15px] font-bold tabular-nums">{formatINR(item.lineTotalPaise)}</span>
+              </li>
+            ))}
+          </ul>
+          <dl className="mt-2 space-y-1.5 border-t border-kids-ink/10 pt-3 text-[15px]">
+            <div className="flex justify-between gap-3">
+              <dt className="text-kids-ink/75">Items</dt>
+              <dd className="tabular-nums">{formatINR(order.subtotalPaise)}</dd>
             </div>
-          )}
-          <div className="flex justify-between gap-3">
-            <dt className="text-kids-ink/70">Delivery</dt>
-            <dd className="tabular-nums">{order.deliveryFeePaise === 0 ? "Free" : formatINR(order.deliveryFeePaise)}</dd>
-          </div>
-          <div className="flex justify-between gap-3 text-base font-bold">
-            <dt>Total</dt>
-            <dd className="tabular-nums">{formatINR(order.totalPaise)}</dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-kids-ink/70">Payment</dt>
-            <dd>{paymentLine(order.paymentMode, order.paymentStatus)}</dd>
-          </div>
-        </dl>
-      </section>
+            {order.discountPaise > 0 && (
+              <div className="flex justify-between gap-3 font-medium text-good">
+                <dt>Coupon{order.couponCode ? ` ${order.couponCode}` : ""}</dt>
+                <dd className="tabular-nums">−{formatINR(order.discountPaise)}</dd>
+              </div>
+            )}
+            <div className="flex justify-between gap-3">
+              <dt className="text-kids-ink/75">Delivery</dt>
+              <dd className="tabular-nums">{order.deliveryFeePaise === 0 ? "Free" : formatINR(order.deliveryFeePaise)}</dd>
+            </div>
+            <div className="flex justify-between gap-3 text-[17px] font-bold">
+              <dt>Total</dt>
+              <dd className="tabular-nums">{formatINR(order.totalPaise)}</dd>
+            </div>
+          </dl>
+        </section>
 
-      <section className={`${kidsCard} p-4`} aria-labelledby="order-address">
-        <h2 id="order-address" className="flex items-center gap-2 font-semibold">
-          <MapPin className="h-4 w-4 text-kids-ink/60" aria-hidden="true" /> {order.status === "delivered" ? "Delivered to" : "Delivering to"} {order.customerName}
-        </h2>
-        <p className="mt-1 break-words text-sm text-kids-ink/75">{order.address}</p>
-        <p className="text-sm tabular-nums text-kids-ink/75">{order.phone}</p>
-        {order.notes && <p className="mt-2 text-sm text-kids-ink/70">Note: {order.notes}</p>}
-      </section>
+        <ListGroup label="Order details" tone="kids">
+          <DetailsRow title={order.status === "delivered" ? "Delivered to" : "Delivery address"}>
+            <p className="font-semibold text-kids-ink">{order.customerName}</p>
+            <p>{order.address}</p>
+            <p className="tabular-nums">{order.phone}</p>
+            {order.notes && <p>Note: {order.notes}</p>}
+          </DetailsRow>
+          <DetailsRow title="Payment">
+            <p>{paymentLine(order.paymentMode, order.paymentStatus)}</p>
+          </DetailsRow>
+        </ListGroup>
 
-      {order.canCancel && (
-        <div className="space-y-1.5">
-          <CancelStoreOrderButton orderId={order.id} paid={paid} />
-          <p className="text-center text-xs text-kids-ink/60">You can cancel until the order is packed.</p>
-        </div>
-      )}
-    </div>
+        {(order.returnRequest || order.canRequestReturn) && (
+          <section aria-labelledby="order-return" className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="order-return" className="font-kids text-[17px] font-semibold">
+                Return
+              </h2>
+              {order.returnRequest && <Pill tone={RETURN_TONE[order.returnRequest.status]}>{order.returnRequest.statusLabel}</Pill>}
+            </div>
+            {order.returnRequest && (
+              <div className="space-y-1 text-[15px] text-kids-ink/75">
+                <p>{RETURN_NEXT[order.returnRequest.status]}</p>
+                {order.returnRequest.note && (
+                  <p className="break-words">
+                    <span className="font-semibold text-kids-ink">From RUXs: </span>
+                    {order.returnRequest.note}
+                  </p>
+                )}
+                <p className="break-words">
+                  <span className="font-semibold text-kids-ink">Your reason: </span>
+                  {order.returnRequest.reason}
+                </p>
+                <p className="text-[13px]">
+                  Requested <time dateTime={order.returnRequest.createdAt.toISOString()}>{dateTime.format(order.returnRequest.createdAt)}</time>
+                  {order.returnRequest.updatedAt.getTime() !== order.returnRequest.createdAt.getTime() && (
+                    <>
+                      {" · updated "}
+                      <time dateTime={order.returnRequest.updatedAt.toISOString()}>{dateTime.format(order.returnRequest.updatedAt)}</time>
+                    </>
+                  )}
+                </p>
+              </div>
+            )}
+            {order.canRequestReturn && (
+              <>
+                {order.returnUntil && (
+                  <p className="text-[13px] text-kids-ink/75">
+                    {order.returnRequest ? "You can send a new request" : "You can ask to return this order"} until{" "}
+                    <time dateTime={order.returnUntil.toISOString()}>{dateOnly.format(order.returnUntil)}</time>.
+                  </p>
+                )}
+                <RequestReturnForm orderId={order.id} />
+              </>
+            )}
+          </section>
+        )}
+
+        {order.canCancel && (
+          <div className="space-y-1.5">
+            <CancelStoreOrderButton orderId={order.id} paid={paid} />
+            <p className="text-center text-[13px] text-kids-ink/75">You can cancel until the order is packed.</p>
+          </div>
+        )}
+      </div>
+    </>
   );
 }

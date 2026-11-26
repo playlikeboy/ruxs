@@ -75,24 +75,21 @@ export function LocationChip({
   }, [source]);
 
   return (
-    <div className="flex items-center justify-between gap-3">
-      <Link href="/app/account" className="min-w-0">
-        <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
-          {source === "approx" ? "Approx. location" : "Deliver to"}
-        </span>
-        <span className="flex items-center gap-1 truncate text-[15px] font-semibold text-ink">
-          <MapPin className="h-4 w-4 shrink-0 text-brand-coral" aria-hidden="true" />
-          <span className="truncate">{label ?? "Set your location"}</span>
-        </span>
+    <div className="flex min-w-0 items-center gap-1">
+      <Link href="/app/account" className="flex min-h-11 min-w-0 items-center gap-1 rounded-control px-1 text-[15px] font-semibold text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        <MapPin className="h-4 w-4 shrink-0 text-brand-coral" aria-hidden="true" />
+        <span className="sr-only">{source === "approx" ? "Approximate location: " : "Deliver to: "}</span>
+        <span className="truncate">{label ?? "Set your location"}</span>
       </Link>
       <button
         type="button"
         onClick={() => locate(false)}
         disabled={pending}
-        className="flex h-12 min-h-12 shrink-0 items-center gap-1.5 rounded-xl border border-line bg-brand-peach/55 px-3.5 text-[13px] font-semibold text-ink transition-colors hover:border-brand-coral/30 active:scale-[0.98] disabled:opacity-60"
+        aria-label={source === "gps" || source === "address" ? "Update my location" : "Use my exact location"}
+        aria-busy={pending}
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:border-ink/30 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        <LocateFixed className={"h-4 w-4 " + (pending ? "animate-spin" : "")} aria-hidden="true" />
-        {source === "gps" || source === "address" ? "Update" : "Use exact location"}
+        <LocateFixed className={"h-5 w-5 " + (pending ? "animate-spin motion-reduce:animate-none" : "")} aria-hidden="true" />
       </button>
     </div>
   );

@@ -22,7 +22,7 @@ export function PriceBreakupList({
 }) {
   const row = "flex justify-between gap-4 text-muted";
   return (
-    <dl className="space-y-2 text-sm">
+    <dl className="space-y-2 text-[15px]">
       <div className={row}>
         <dt>Item total</dt>
         <dd className="tabular-nums">{formatINR(breakup.itemsPaise)}</dd>
@@ -51,7 +51,7 @@ export function PriceBreakupList({
         <dd className="tabular-nums">{formatINR(breakup.totalPaise)}</dd>
       </div>
       {showFee && breakup.commissionPaise > 0 && (
-        <p className="pt-1 text-xs text-muted">
+        <p className="pt-1 text-[13px] text-muted">
           Includes a RUXs fee of {formatINR(breakup.commissionPaise)}, paid by the store. You don&apos;t pay extra.
         </p>
       )}

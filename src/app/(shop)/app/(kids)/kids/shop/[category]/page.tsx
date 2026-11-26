@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getMyStoreWishlistIds, getStoreCategory } from "@/features/store/queries";
+import { getStoreCategory } from "@/features/store/queries";
 import { parseAgeBand, parseStoreSort } from "@/features/store/schemas";
-import { KidsBackLink, KidsPageHeader, kidsCard } from "@/features/kids/components/kids-ui";
-import { CoverArt } from "@/components/ui/cover-art";
+import { PackageOpen } from "lucide-react";
+import { StoreBar } from "@/features/store/components/store-bag-link";
+import { AppEmptyState } from "@/components/app-ui/empty-state";
+import { actionClass } from "@/components/app-ui/tone";
 import { StoreProductCard } from "@/features/store/components/store-product-card";
 import { StoreAgeFilter, StoreCategoryChips, StoreClosedNotice, StoreSortLinks } from "@/features/store/components/store-filters";
 import { storeAgeBand } from "@/core/store";
@@ -26,51 +28,50 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function StoreCategoryPage({ params, searchParams }: Props) {
   const [{ category }, sp] = await Promise.all([params, searchParams]);
-  const [page, wishlistIds] = await Promise.all([
-    getStoreCategory(category, { age: parseAgeBand(sp.age), sort: parseStoreSort(sp.sort) }),
-    getMyStoreWishlistIds(),
-  ]);
+  const page = await getStoreCategory(category, { age: parseAgeBand(sp.age), sort: parseStoreSort(sp.sort) });
   if (!page) notFound();
-  const wished = new Set(wishlistIds);
   const { settings, products, categories, age, sort } = page;
   const band = storeAgeBand(age);
   const basePath = `/app/kids/shop/${page.category.id}`;
 
   return (
-    <div className="space-y-5">
-      <KidsBackLink href="/app/kids/shop" label="All products" />
-      <KidsPageHeader title={page.category.name} lead={page.category.description || undefined} />
-      {!settings.isOpen && <StoreClosedNotice message={settings.closedMessage} />}
-      <StoreCategoryChips categories={categories} active={page.category.id} age={age} />
-      <StoreAgeFilter basePath={basePath} age={age} sort={sort} />
-      <StoreSortLinks basePath={basePath} age={age} sort={sort} />
+    <>
+      <StoreBar title={page.category.name} back="/app/kids/shop" />
+      <div className="space-y-4 pt-4">
+        {page.category.description && <p className="line-clamp-2 text-[15px] leading-snug text-kids-ink/75">{page.category.description}</p>}
+        {!settings.isOpen && <StoreClosedNotice message={settings.closedMessage} />}
+        <StoreCategoryChips categories={categories} active={page.category.id} age={age} />
+        <StoreAgeFilter basePath={basePath} age={age} sort={sort} />
+        <StoreSortLinks basePath={basePath} age={age} sort={sort} />
 
-      {products.length === 0 ? (
-        <div className={`${kidsCard} p-6 text-center`}>
-          <CoverArt theme="kits" className="mx-auto h-24 w-32 rounded-[14px]" />
-          <p className="mt-4 font-semibold">{band ? `Nothing here for ${band.label} yet` : "Nothing in this category yet"}</p>
-          <p className="mt-1 text-sm text-kids-ink/65">
-            {band ? "Try another age band." : "Browse the other categories while RUXs stocks this one."}
-          </p>
-          <Link href={band ? basePath : "/app/kids/shop"} className="mt-4 inline-flex min-h-10 items-center text-sm font-semibold text-accent">
-            {band ? "Show all ages" : "Back to the store"}
-          </Link>
-        </div>
-      ) : (
-        <>
-          <p className="text-sm text-kids-ink/65" role="status">
-            {products.length} {products.length === 1 ? "product" : "products"}
-            {band ? ` for ${band.label}` : ""}
-          </p>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {products.map((p) => (
-              <li key={p.id}>
-                <StoreProductCard product={p} wishlisted={wished.has(p.id)} />
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
+        {products.length === 0 ? (
+          <AppEmptyState
+            tone="kids"
+            icon={PackageOpen}
+            title={band ? `Nothing here for ${band.label} yet` : "Nothing in this category yet"}
+            body={band ? "Try another age band." : "Browse the other categories while RUXs stocks this one."}
+            action={
+              <Link href={band ? basePath : "/app/kids/shop"} className={actionClass("kids", "secondary")}>
+                {band ? "Show all ages" : "Back to the store"}
+              </Link>
+            }
+          />
+        ) : (
+          <>
+            <p className="text-[13px] text-kids-ink/75" role="status">
+              {products.length} {products.length === 1 ? "product" : "products"}
+              {band ? ` for ${band.label}` : ""}
+            </p>
+            <ul role="list" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {products.map((p) => (
+                <li key={p.id}>
+                  <StoreProductCard product={p} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </>
   );
 }

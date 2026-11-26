@@ -1,12 +1,11 @@
 "use client";
 
-import { UiIcon } from "@/components/ui/app-icon";
-
 import { useState } from "react";
-import { Plus, User, Trash2, Edit2, ShieldAlert } from "lucide-react";
-import { cn } from "@/components/ui/cn";
+import { Plus, User, Trash2, Edit2, ShieldAlert, UsersRound } from "lucide-react";
 import { saveChildAction, deleteChildAction } from "../actions";
-import { kidsPrimaryButton, kidsSecondaryButton } from "./kids-ui";
+import { ListGroup } from "@/components/app-ui/list-row";
+import { AppEmptyState } from "@/components/app-ui/empty-state";
+import { actionClass } from "@/components/app-ui/tone";
 import { STANDARD_SCHOOL_CLASSES, calculateAge } from "@/core/kids/age-eligibility";
 
 interface ChildItem {
@@ -121,55 +120,34 @@ export function ChildrenManager({ initialChildren }: { initialChildren: ChildIte
   return (
     <div className="space-y-4">
       {error && (
-        <div role="alert" className="flex items-center gap-2 rounded-[16px] border border-bad/25 bg-bad/5 p-3 text-sm font-medium text-bad">
+        <div role="alert" className="flex items-center gap-2 text-[15px] font-semibold text-bad">
           <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Children list */}
-      <div className="space-y-2.5">
-        {children.length === 0 && !isAdding && (
-          <div className="rounded-[20px] border border-dashed border-kids-ink/20 bg-white p-6 text-center">
-            <UiIcon name="age" className="h-6 w-6 text-accent" />
-            <p className="mt-2 text-base font-semibold text-kids-ink">No child profiles yet</p>
-            <p className="mt-1 text-sm text-kids-ink/65">
-              Add your child once to quickly book classes, workshops, and manage age-appropriate activities.
-            </p>
-          </div>
-        )}
-
-        {children.map((child) => {
-          const age = calculateAge(child.birthYear);
-          return (
-            <div
-              key={child.id}
-              className="flex items-center justify-between rounded-[20px] border border-kids-ink/10 bg-white p-3.5"
-            >
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-kids-sunny/70">
-                  <User className="h-5 w-5 text-kids-ink" aria-hidden="true" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="truncate text-base font-semibold text-kids-ink">{child.displayName}</h3>
-                  <p className="text-sm text-kids-ink/65">
-                    {[age > 0 ? `Age ${age}` : null, child.schoolClass].filter(Boolean).join(" · ")}
-                  </p>
-                  {child.activityNotes && (
-                    <p className="line-clamp-1 text-xs text-kids-ink/60">
-                      {child.activityNotes}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1">
+      {children.length === 0 && !isAdding ? (
+        <AppEmptyState tone="kids" framed icon={UsersRound} title="No children added yet" body="Add your child once; booking then checks the age fits." />
+      ) : children.length > 0 ? (
+        <ListGroup tone="kids" label="Children">
+          {children.map((child) => {
+            const age = calculateAge(child.birthYear);
+            const sub = [age > 0 ? `Age ${age}` : null, child.schoolClass].filter(Boolean).join(" · ");
+            return (
+              <li key={child.id} className="flex min-h-14 items-center gap-3 py-2 pl-4 pr-2">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-kids-cream text-kids-ink" aria-hidden="true">
+                  <User className="h-5 w-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold text-kids-ink">{child.displayName}</span>
+                  {sub && <span className="block truncate text-[13px] text-kids-ink/75">{sub}</span>}
+                </span>
                 <button
                   type="button"
                   onClick={() => startEdit(child)}
                   aria-label={`Edit ${child.displayName}`}
                   disabled={isPending}
-                  className="flex h-11 w-11 items-center justify-center rounded-full text-kids-ink/65 hover:bg-kids-ink/5 hover:text-kids-ink disabled:opacity-50"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-kids-ink/75 hover:bg-kids-cream hover:text-kids-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink disabled:opacity-50"
                 >
                   <Edit2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -178,15 +156,15 @@ export function ChildrenManager({ initialChildren }: { initialChildren: ChildIte
                   onClick={() => handleDelete(child.id)}
                   aria-label={`Remove ${child.displayName}`}
                   disabled={isPending}
-                  className="flex h-11 w-11 items-center justify-center rounded-full text-kids-ink/65 hover:bg-bad/5 hover:text-bad disabled:opacity-50"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-kids-ink/75 hover:bg-bad/5 hover:text-bad focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink disabled:opacity-50"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+              </li>
+            );
+          })}
+        </ListGroup>
+      ) : null}
 
       {/* Add / Edit Form */}
       {isAdding ? (
@@ -194,12 +172,12 @@ export function ChildrenManager({ initialChildren }: { initialChildren: ChildIte
           onSubmit={handleSave}
           className="space-y-3 rounded-[20px] border border-kids-ink/10 bg-white p-4"
         >
-          <h2 className="text-base font-semibold text-kids-ink">
+          <h2 className="font-kids text-[17px] font-semibold text-kids-ink">
             {editingChild ? "Edit child profile" : "Add a child"}
           </h2>
 
           <div>
-            <label htmlFor="child-name" className="block text-sm font-semibold text-kids-ink">Name or nickname</label>
+            <label htmlFor="child-name" className="block text-[15px] font-semibold text-kids-ink">Name or nickname</label>
             <input
               id="child-name"
               type="text"
@@ -216,7 +194,7 @@ export function ChildrenManager({ initialChildren }: { initialChildren: ChildIte
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label htmlFor="child-birth-year" className="block text-sm font-semibold text-kids-ink">Birth year</label>
+              <label htmlFor="child-birth-year" className="block text-[15px] font-semibold text-kids-ink">Birth year</label>
               <select
                 id="child-birth-year"
                 value={birthYear}
@@ -232,7 +210,7 @@ export function ChildrenManager({ initialChildren }: { initialChildren: ChildIte
             </div>
 
             <div>
-              <label htmlFor="child-class" className="block text-sm font-semibold text-kids-ink">School class</label>
+              <label htmlFor="child-class" className="block text-[15px] font-semibold text-kids-ink">School class</label>
               <select
                 id="child-class"
                 value={schoolClass}
@@ -249,7 +227,7 @@ export function ChildrenManager({ initialChildren }: { initialChildren: ChildIte
           </div>
 
           <div>
-            <label htmlFor="child-notes" className="block text-sm font-semibold text-kids-ink">
+            <label htmlFor="child-notes" className="block text-[15px] font-semibold text-kids-ink">
               Notes for teachers (optional)
             </label>
             <input
@@ -267,14 +245,14 @@ export function ChildrenManager({ initialChildren }: { initialChildren: ChildIte
             <button
               type="button"
               onClick={resetForm}
-              className={kidsSecondaryButton}
+              className={actionClass("kids", "secondary")}
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className={cn(kidsPrimaryButton, "disabled:opacity-50")}
+              className={actionClass("kids")}
             >
               {isPending ? "Saving…" : editingChild ? "Save changes" : "Add child"}
             </button>
@@ -284,7 +262,7 @@ export function ChildrenManager({ initialChildren }: { initialChildren: ChildIte
         <button
           type="button"
           onClick={() => setIsAdding(true)}
-          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[20px] border border-dashed border-kids-ink/25 bg-white px-3 text-sm font-semibold text-kids-ink transition-colors hover:border-kids-ink/45"
+          className={actionClass("kids", "primary", "w-full")}
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>{children.length === 0 ? "Add a child" : "Add another child"}</span>

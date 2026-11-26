@@ -18,7 +18,7 @@ export function StoreStars({ value, className }: { value: number; className?: st
 export function StoreRatingLine({ rating, className }: { rating: StoreRating; className?: string }) {
   if (rating.count <= 0 || rating.average == null) return null;
   return (
-    <p className={cn("flex items-center gap-1 text-xs text-kids-ink/70", className)}>
+    <p className={cn("flex items-center gap-1 text-[13px] text-kids-ink/75", className)}>
       <Star className="h-3.5 w-3.5 fill-kids-sunny text-warn" aria-hidden="true" />
       <span className="font-bold tabular-nums text-kids-ink">{rating.average.toFixed(1)}</span>
       <span className="sr-only">out of 5 from</span>

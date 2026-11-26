@@ -4,6 +4,7 @@ import { UiIcon } from "@/components/ui/app-icon";
 
 import { useState } from "react";
 import { cn } from "@/components/ui/cn";
+import { actionClass } from "@/components/app-ui/tone";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { formatINR } from "@/core/money";
@@ -278,7 +279,7 @@ export function ServiceBookingForm({
       )}
 
       {/* Price Summary */}
-      <div className="rounded-[20px] border border-kids-ink/10 bg-kids-sunny/25 p-3.5">
+      <div className="rounded-[20px] border border-kids-ink/10 bg-white p-3.5">
         <div className="flex items-center justify-between text-sm text-kids-ink/80">
           <span>Session fee</span>
           <span className="tabular-nums">{formatINR(service.pricePaise)}</span>
@@ -299,7 +300,7 @@ export function ServiceBookingForm({
       <button
         type="submit"
         disabled={isPending || childProfiles.length === 0 || !slot}
-        className={cn(kidsPrimaryButton, "min-h-12 w-full disabled:opacity-50")}
+        className={actionClass("kids", "primary", "w-full")}
       >
         {isPending ? "Sending request…" : `Request session · ${formatINR(totalAmountPaise)}`}
       </button>

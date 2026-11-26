@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { Fredoka } from "next/font/google";
-import { KidsHeader } from "@/features/kids/components/kids-header";
-import { KidsSubNav } from "@/features/kids/components/kids-sub-nav";
 
 const fredoka = Fredoka({ subsets: ["latin"], variable: "--font-fredoka", weight: ["500", "600"] });
 
@@ -16,10 +14,9 @@ export const metadata: Metadata = {
 
 export default function KidsLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`${fredoka.variable} min-h-dvh bg-kids-cream pb-24 text-kids-ink`}>
-      <KidsHeader />
-      <KidsSubNav />
-      <main className="mx-auto max-w-3xl px-4 pt-3 pb-4">{children}</main>
+    <div className={`${fredoka.variable} min-h-dvh bg-kids-cream text-kids-ink`}>
+      {/* Each page renders its own ScreenHeader (bleed), so the layout adds no chrome. */}
+      <main className="mx-auto max-w-3xl px-4 pb-8">{children}</main>
     </div>
   );
 }

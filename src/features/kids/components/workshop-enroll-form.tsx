@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Users } from "lucide-react";
 import { formatINR } from "@/core/money";
 import { cn } from "@/components/ui/cn";
+import { actionClass } from "@/components/app-ui/tone";
 import { enrollWorkshopAction } from "../actions";
 import { kidsPrimaryButton, kidsSecondaryButton } from "./kids-ui";
 
@@ -179,7 +180,7 @@ export function WorkshopEnrollForm({
       </fieldset>
 
       {/* Guardian Safety Consent */}
-      <div className="rounded-[16px] border border-kids-ink/10 bg-kids-ink/[0.03] p-3.5">
+      <div className="rounded-[20px] border border-kids-ink/10 bg-white p-3.5">
         <label className="flex cursor-pointer items-start gap-2.5">
           <input
             type="checkbox"
@@ -200,7 +201,7 @@ export function WorkshopEnrollForm({
       <button
         type="submit"
         disabled={isPending || childProfiles.length === 0}
-        className={cn(kidsPrimaryButton, "min-h-12 w-full disabled:opacity-50")}
+        className={actionClass("kids", "primary", "w-full")}
       >
         {isPending ? "Reserving…" : `Reserve seat · pay ${formatINR(pricePaise)} at venue`}
       </button>

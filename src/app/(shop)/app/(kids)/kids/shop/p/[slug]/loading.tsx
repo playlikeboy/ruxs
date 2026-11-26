@@ -1,22 +1,16 @@
-/** Product page skeleton: photo, title, price and details. */
+import { SkeletonList } from "@/components/app-ui/skeleton-list";
+
+/** Product page skeleton: photo, title and price, then the details rows. */
 export default function StoreProductLoading() {
   return (
-    <div className="animate-pulse space-y-5 motion-reduce:animate-none" role="status" aria-busy="true" aria-label="Loading product">
-      <div className="h-6 w-32 rounded-full bg-kids-ink/[0.06]" />
-      <div className="grid gap-5 sm:grid-cols-2">
+    <div className="space-y-6 pt-6" role="status" aria-busy="true" aria-label="Loading product">
+      <span className="sr-only">Loading product</span>
+      <div className="animate-pulse space-y-3 motion-reduce:animate-none" aria-hidden="true">
         <div className="aspect-square rounded-[20px] bg-kids-ink/[0.06]" />
-        <div className="space-y-3">
-          <div className="h-4 w-24 rounded bg-kids-ink/[0.06]" />
-          <div className="h-8 w-4/5 rounded bg-kids-ink/[0.06]" />
-          <div className="h-4 w-full rounded bg-kids-ink/[0.06]" />
-          <div className="h-7 w-32 rounded bg-kids-ink/[0.06]" />
-          <div className="flex gap-2">
-            <div className="h-6 w-24 rounded-full bg-kids-ink/[0.06]" />
-            <div className="h-6 w-20 rounded-full bg-kids-ink/[0.06]" />
-          </div>
-        </div>
+        <div className="h-6 w-4/5 rounded bg-kids-ink/[0.06]" />
+        <div className="h-6 w-28 rounded bg-kids-ink/[0.06]" />
       </div>
-      <div className="h-32 rounded-[20px] bg-kids-ink/[0.06]" />
+      <SkeletonList variant="list" count={3} tone="kids" label="Loading details" />
     </div>
   );
 }

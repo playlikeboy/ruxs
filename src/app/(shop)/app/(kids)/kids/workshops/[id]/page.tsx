@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, ChevronRight, MapPin, UsersRound } from "lucide-react";
+import { ChevronDown, LogIn, UsersRound } from "lucide-react";
+import type { ReactNode } from "react";
 import { CoverArt } from "@/components/ui/cover-art";
 import { getKidsWorkshopById, getMyChildren } from "@/features/kids/queries";
 import { hexclave } from "@/lib/auth/hexclave";
 import { WorkshopEnrollForm } from "@/features/kids/components/workshop-enroll-form";
-import { KidsBackLink, KidsSection, KidsTag, kidsCard, kidsPrimaryButton } from "@/features/kids/components/kids-ui";
+import { ScreenHeader } from "@/components/app-ui/screen-header";
+import { ListGroup, ListRow } from "@/components/app-ui/list-row";
+import { PriceTag } from "@/components/app-ui/price-tag";
+import { Pill } from "@/components/app-ui/pill";
+import { AppEmptyState } from "@/components/app-ui/empty-state";
+import { actionClass } from "@/components/app-ui/tone";
 import { formatAgeRange, formatClassesList } from "@/core/kids/age-eligibility";
-import { formatINR } from "@/core/money";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -18,6 +23,21 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     title: `${data.workshop.title} · RUXs Kids`,
     description: data.workshop.description ?? `Reserve a seat for ${data.workshop.title} by ${data.vendor.name} on RUXs Kids.`,
   };
+}
+
+/** One disclosure row inside a kids ListGroup (native details, works without JS). */
+function Disclosure({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <li>
+      <details className="group">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-[15px] font-semibold text-kids-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kids-ink [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <ChevronDown className="h-5 w-5 shrink-0 text-kids-ink/40 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+        </summary>
+        <div className="px-4 pb-4 text-[15px] leading-relaxed text-kids-ink">{children}</div>
+      </details>
+    </li>
+  );
 }
 
 export default async function KidsWorkshopDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -31,93 +51,86 @@ export default async function KidsWorkshopDetailPage({ params }: { params: Promi
   const ageText = formatAgeRange(data.workshop.minAge, data.workshop.maxAge) + (classes.length ? ` · ${formatClassesList(classes)}` : "");
   const { remainingSeats, isAlmostFull } = data.availability;
 
+  const dates = data.workshop.startDate === data.workshop.endDate ? data.workshop.startDate : `${data.workshop.startDate} to ${data.workshop.endDate}`;
+  const facts = [ageText, dates, data.workshop.venueOrMode].filter(Boolean).join(" · ");
+  const sessionCount = data.sessions.length;
+
   return (
-    <div className="space-y-6">
-      <KidsBackLink href="/app/kids/workshops" label="Workshops" />
+    <>
+      <ScreenHeader tone="kids" bleed title="Workshop" back="/app/kids/workshops" backLabel="Back to Workshops" />
 
-      <section className={`${kidsCard} group overflow-hidden`}>
-        <CoverArt theme={`${data.category.id} ${data.category.name}`} label={data.category.name} className="h-36 w-full" />
-        <div className="p-5">
-          <p className="text-sm font-medium text-kids-ink/60">{data.category.name}</p>
-          <h1 className="mt-0.5 font-kids text-[28px] font-semibold leading-tight tracking-tight">{data.workshop.title}</h1>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <KidsTag><UsersRound className="h-3.5 w-3.5" aria-hidden="true" />{ageText}</KidsTag>
-            <KidsTag tone={isAlmostFull ? "warn" : "good"}>{remainingSeats} of {data.workshop.capacity} seats left</KidsTag>
+      <div className="space-y-8 pb-4">
+        <section aria-labelledby="workshop-title">
+          <div className="-mx-4">
+            <CoverArt theme={`${data.category.id} ${data.category.name}`} label={data.category.name} className="h-36 w-full" />
           </div>
-          {data.workshop.description && <p className="mt-4 text-[15px] leading-relaxed text-kids-ink/75">{data.workshop.description}</p>}
-          <dl className="mt-4 grid gap-2 border-t border-kids-ink/10 pt-4 text-sm">
-            <div className="flex items-center gap-2">
-              <CalendarDays className="h-4 w-4 text-kids-ink/50" aria-hidden="true" />
-              <dt className="sr-only">Dates</dt>
-              <dd>{data.workshop.startDate === data.workshop.endDate ? data.workshop.startDate : `${data.workshop.startDate} to ${data.workshop.endDate}`}</dd>
-            </div>
-            <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-kids-ink/50" aria-hidden="true" />
-              <dt className="sr-only">Where</dt>
-              <dd>{data.workshop.venueOrMode}{data.workshop.address ? ` · ${data.workshop.address}` : ""}</dd>
-            </div>
-          </dl>
-          <p className="mt-4">
-            <span className="text-2xl font-bold tabular-nums">{formatINR(data.workshop.pricePaise)}</span>
-            <span className="ml-1.5 text-sm text-kids-ink/60">per child</span>
+          <h2 id="workshop-title" className="mt-4 font-kids text-[22px] font-semibold leading-tight text-kids-ink">{data.workshop.title}</h2>
+          <p className="mt-2">
+            {data.availability.isFull ? (
+              <Pill tone="bad">Full</Pill>
+            ) : (
+              <Pill tone={isAlmostFull ? "warn" : "good"}>
+                <span className="tabular-nums">{remainingSeats}</span> of <span className="tabular-nums">{data.workshop.capacity}</span> seats left
+              </Pill>
+            )}
           </p>
-        </div>
-      </section>
+          <p className="mt-2 text-[15px] tabular-nums text-kids-ink/75">{facts}</p>
+          {data.workshop.description && <p className="mt-2 line-clamp-3 text-[15px] leading-relaxed text-kids-ink/75">{data.workshop.description}</p>}
+          <PriceTag paise={data.workshop.pricePaise} unit="per child" size="lg" tone="kids" className="mt-3" />
+        </section>
 
-      <KidsSection title={`Schedule (${data.sessions.length} ${data.sessions.length === 1 ? "session" : "sessions"})`}>
-        {data.sessions.length === 0 ? (
-          <p className={`${kidsCard} p-4 text-sm text-kids-ink/60`}>Session times will be shared before the first day.</p>
+        <ListGroup tone="kids" label="Workshop details">
+          <ListRow tone="kids" icon={UsersRound} title={data.vendor.name} sub="Hosted by" href={`/app/kids/providers/${data.vendor.slug}`} />
+          <Disclosure title={`Schedule (${sessionCount} ${sessionCount === 1 ? "session" : "sessions"})`}>
+            {sessionCount === 0 ? (
+              <p className="text-kids-ink/75">Session times will be shared before the first day.</p>
+            ) : (
+              <ol className="space-y-2">
+                {data.sessions.map((sess, idx) => (
+                  <li key={sess.id} className="flex gap-3 tabular-nums">
+                    <span className="w-5 shrink-0 font-semibold">{idx + 1}.</span>
+                    <span className="min-w-0 flex-1">
+                      {sess.sessionDate} · {sess.startTime}–{sess.endTime}
+                      {sess.venueOrMode ? <span className="block text-[13px] text-kids-ink/75">{sess.venueOrMode}</span> : null}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Disclosure>
+          <Disclosure title="What's included">
+            <p className="text-kids-ink/75">{data.workshop.materialsDescription || "Ask the host what to bring."}</p>
+          </Disclosure>
+          <Disclosure title="Cancellation">
+            <p className="text-kids-ink/75">{data.workshop.cancellationPolicy}</p>
+            {data.workshop.address ? <p className="mt-2 text-kids-ink/75">Venue: {data.workshop.address}</p> : null}
+          </Disclosure>
+        </ListGroup>
+
+        {user ? (
+          <WorkshopEnrollForm
+            workshopId={data.workshop.id}
+            pricePaise={data.workshop.pricePaise}
+            capacity={data.workshop.capacity}
+            enrolledCount={data.enrolledCount}
+            isFull={data.availability.isFull}
+            childProfiles={children}
+          />
         ) : (
-          <ol className={`${kidsCard} divide-y divide-kids-ink/10`}>
-            {data.sessions.map((sess, idx) => (
-              <li key={sess.id} className="flex items-center gap-3 px-4 py-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-kids-sunny text-sm font-semibold tabular-nums">{idx + 1}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold">{sess.sessionDate}</span>
-                  <span className="block text-[13px] text-kids-ink/60">{sess.startTime} – {sess.endTime}</span>
-                </span>
-                <span className="text-[13px] text-kids-ink/60">{sess.venueOrMode}</span>
-              </li>
-            ))}
-          </ol>
+          <AppEmptyState
+            tone="kids"
+            framed
+            icon={LogIn}
+            title="Sign in to reserve a seat"
+            body="Choose your child and hold their seat."
+            action={
+              <Link href={`/sign-in?next=/app/kids/workshops/${data.workshop.id}`} className={actionClass("kids")}>
+                Sign in
+              </Link>
+            }
+          />
         )}
-      </KidsSection>
-
-      <section className={`${kidsCard} space-y-3 p-4 text-sm`}>
-        <div>
-          <h2 className="font-semibold">What&apos;s included</h2>
-          <p className="mt-0.5 text-kids-ink/70">{data.workshop.materialsDescription || "Ask the host what to bring; materials are listed here when they add them."}</p>
-        </div>
-        <div className="border-t border-kids-ink/10 pt-3">
-          <h2 className="font-semibold">Cancellation</h2>
-          <p className="mt-0.5 text-kids-ink/70">{data.workshop.cancellationPolicy}</p>
-        </div>
-      </section>
-
-      <Link href={`/app/kids/providers/${data.vendor.slug}`} className={`${kidsCard} flex items-center gap-3 p-4 hover:border-kids-ink/25`}>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[13px] text-kids-ink/60">Hosted by</span>
-          <span className="block font-semibold">{data.vendor.name}</span>
-        </span>
-        <ChevronRight className="h-5 w-5 text-kids-ink/40" aria-hidden="true" />
-      </Link>
-
-      {user ? (
-        <WorkshopEnrollForm
-          workshopId={data.workshop.id}
-          pricePaise={data.workshop.pricePaise}
-          capacity={data.workshop.capacity}
-          enrolledCount={data.enrolledCount}
-          isFull={data.availability.isFull}
-          childProfiles={children}
-        />
-      ) : (
-        <div className={`${kidsCard} p-6 text-center`}>
-          <h2 className="text-lg font-semibold">Sign in to reserve a seat</h2>
-          <p className="mt-1 text-sm text-kids-ink/65">Choose your child and hold their seat.</p>
-          <Link href={`/sign-in?next=/app/kids/workshops/${data.workshop.id}`} className={`${kidsPrimaryButton} mt-4`}>Sign in</Link>
-        </div>
-      )}
-    </div>
+      </div>
+    </>
   );
 }

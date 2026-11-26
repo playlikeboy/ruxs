@@ -1,213 +1,215 @@
 import Link from "next/link";
-import { ArrowRight, House, MapPin, Star } from "lucide-react";
+import { CalendarCheck, House, MapPin } from "lucide-react";
 import { RuxsMark } from "@/components/marketing/ruxs-mark";
 import { CoverArt } from "@/components/ui/cover-art";
-import { getMyLocation, getMyPlans, getMyProfile, getSearchRadius, listStores } from "@/features/consumer/queries";
-import { getCategories, getCategoryMap } from "@/features/platform/queries";
-import { TodayCard, type TodayItem } from "@/features/consumer/components/today-card";
-import { HeroSubscriptionPlans, type HeroPlanItem } from "@/features/consumer/components/hero-subscription-plans";
+import { CategoryTile } from "@/components/ui/category-tile";
+import { AgeLinks } from "@/components/app-ui/age-links";
+import { AppEmptyState } from "@/components/app-ui/empty-state";
+import { ListGroup, ListRow } from "@/components/app-ui/list-row";
+import { MediaCard } from "@/components/app-ui/media-card";
+import { Rail, RailItem } from "@/components/app-ui/rail";
+import { Section } from "@/components/app-ui/section";
+import { actionClass } from "@/components/app-ui/tone";
+import { getMyLocation, getMyPlans, getSearchRadius, listStores } from "@/features/consumer/queries";
+import { getCategories } from "@/features/platform/queries";
 import { isLate } from "@/core/cutoff";
 import { isKidsVendorType } from "@/core/vendor-types";
 import { weekdayIST } from "@/core/time";
 import { LocationChip } from "@/features/consumer/components/location-chip";
-import { SearchRadiusPicker } from "@/features/consumer/components/search-radius-picker";
 import { SearchBar } from "@/features/consumer/components/search-bar";
-import { StoreFilterList } from "@/features/consumer/components/store-filter-list";
-import { InstallAppPrompt } from "@/components/pwa/install-app-prompt";
-import { CategoryTile } from "@/components/ui/category-tile";
+import { StoreCard } from "@/features/consumer/components/store-card";
 import { getKidsActivities } from "@/features/kids/queries";
-import { formatINR } from "@/core/money";
+import { getStoreHome } from "@/features/store/queries";
+import { parseAgeBand } from "@/features/store/schemas";
 import { getHomeBanners } from "@/features/banners/queries";
 import { HeroCarousel } from "@/features/banners/components/hero-carousel";
 import { ViewCartBar } from "@/features/consumer/components/view-cart-bar";
-import { ModeSwitch } from "@/features/consumer/components/mode-switch";
 
 export const metadata = { title: "Explore" };
 
+/** Daily categories lead with the three routines households set up most. */
+const DAILY_ORDER = ["tiffin", "water", "milk"];
+
 export default async function ExplorePage() {
   // Independent reads run together; only listStores waits for the location.
-  const [{ user, profile }, location, categories, searchRadius, { today, plans }, category, kidsActivities, banners] = await Promise.all([
-    getMyProfile(),
+  const [location, categories, searchRadius, { today, plans }, kidsActivities, banners, storeHome] = await Promise.all([
     getMyLocation(),
     getCategories(),
     getSearchRadius(),
     getMyPlans(),
-    getCategoryMap(),
     getKidsActivities(),
     getHomeBanners(),
+    // The Store rail is a bonus on this screen: if the Store cannot load, Explore still renders.
+    getStoreHome({ age: parseAgeBand(undefined) }).catch(() => null),
   ]);
   // listStores already applies the geofence: only stores within the household's search radius come back.
   const stores = await listStores({ latitude: location.latitude, longitude: location.longitude });
-  const radius = searchRadius.km;
 
-  // Plans that deliver today, for the "receive today?" card.
+  // Plans that deliver today, summarised as one row that opens Plans.
   const weekday = weekdayIST(today);
   const now = new Date();
-  const todayItems: TodayItem[] = plans
+  const todayItems = plans
     .filter((p) => p.sub.days.includes(weekday) && p.sub.startsOn <= today && (!p.sub.endsOn || p.sub.endsOn >= today))
-    .map((p) => {
-      const change = p.changes.find((c) => c.serviceDate === today);
-      return {
-        subscriptionId: p.sub.id,
-        kind: p.product.kind,
-        productName: p.product.name,
-        vendorName: p.vendorName,
-        qty: change?.kind === "extra" ? p.sub.qty + change.qty : change?.kind === "qty" ? change.qty : p.sub.qty,
-        unit: p.product.assetName ?? "unit",
-        cutoffAt: p.product.cutoffAt,
-        skipped: change?.kind === "skip",
-        locked: isLate(now, today, p.product.cutoffAt),
-      };
-    });
-
-  const heroPlans: HeroPlanItem[] = plans.map((p) => {
-    const change = p.changes.find((c) => c.serviceDate === today);
-    const isScheduledToday = p.sub.days.includes(weekday) && p.sub.startsOn <= today && (!p.sub.endsOn || p.sub.endsOn >= today);
-    return {
-      id: p.sub.id,
-      productName: p.product.name,
-      vendorName: p.vendorName,
-      vendorSlug: p.vendorSlug,
-      imageUrl: p.product.imageUrl,
-      kind: p.product.kind,
-      pricePaise: p.product.pricePaise,
-      qty: p.sub.qty,
-      shift: p.product.shift,
+    .map((p) => ({
+      skipped: p.changes.find((c) => c.serviceDate === today)?.kind === "skip",
       cutoffAt: p.product.cutoffAt,
-      days: p.sub.days,
-      isDeliveringToday: isScheduledToday && change?.kind !== "skip",
-      isSkippedToday: change?.kind === "skip",
-    };
-  });
+      locked: isLate(now, today, p.product.cutoffAt),
+    }));
+  const due = todayItems.filter((i) => !i.skipped).length;
+  const nextCutoff = todayItems
+    .filter((i) => !i.locked)
+    .map((i) => i.cutoffAt)
+    .sort()[0];
+  const todaySub = [`${due} due`, nextCutoff && `change by ${nextCutoff}`].filter(Boolean).join(" · ");
 
-  const firstName = (profile?.name ?? user.displayName ?? "").split(" ")[0];
-
-  // One grid for everything households can get, kids included.
   // "store" (code default) and "other" (DB) are both labelled "More"; show one tile per label.
-  const daily = categories.filter((k, i, all) => !isKidsVendorType(k.vendorType) && k.id !== "kids-kits" && all.findIndex((x) => x.shortLabel === k.shortLabel) === i);
-  // Kids first: Kids Zone, the RUXs Store, classes and kits fill the top row, above the fold.
-  // Tile ids pick the icon (see CategoryTile / AppIcon).
-  const tiles = [
-    { id: "kids", label: "Kids Zone", href: "/app/kids", tint: "#E9F4E7" },
-    { id: "kids_stem", label: "RUXs Store", href: "/app/kids/shop", tint: "#FFF0E8" },
-    { id: "kids_academics", label: "Kids classes", href: "/app/kids/activities", tint: "#E9F4E7" },
-    { id: "kids-kits", label: "Learning kits", href: "/app/kids/kits", tint: "#FFF4D8" },
-    ...daily.map((k) => ({ id: k.id, label: k.shortLabel, href: "/app/category/" + k.id, tint: k.tint })),
-  ];
-  const kidsRail = kidsActivities.slice(0, 8);
+  const daily = categories
+    .filter((k, i, all) => !isKidsVendorType(k.vendorType) && k.id !== "kids-kits" && all.findIndex((x) => x.shortLabel === k.shortLabel) === i)
+    .map((k, i) => ({ k, rank: DAILY_ORDER.includes(k.id) ? DAILY_ORDER.indexOf(k.id) : DAILY_ORDER.length + i }))
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ k }) => k)
+    .slice(0, 8);
+
+  const classes = kidsActivities.slice(0, 8);
+  const storeProducts =
+    storeHome && storeHome.settings.isOpen ? (storeHome.featured.length > 0 ? storeHome.featured : storeHome.products).slice(0, 8) : [];
 
   return (
     <div className="pb-24">
+      <h1 className="sr-only">Explore</h1>
       <div className="space-y-3 px-4 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]">
-        <header className="flex items-center justify-between gap-3">
-          <Link href="/app" aria-label="RUXs home" className="inline-flex items-center gap-2 rounded-xl">
+        <div className="flex items-center justify-between gap-3">
+          <Link
+            href="/app"
+            aria-label="RUXs home"
+            className="inline-flex min-h-11 items-center gap-2 rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
             <RuxsMark className="h-9 w-9 shrink-0" aria-hidden="true" />
             <span className="text-lg font-extrabold tracking-[-0.03em] text-brand-deep">RUXs</span>
           </Link>
           <LocationChip label={location.label} source={location.source} />
-        </header>
-        <ModeSwitch />
+        </div>
         <SearchBar />
       </div>
 
-      <div className="px-4">
-        <h1 className="mt-3 text-[22px] font-bold leading-tight tracking-tight text-ink">
-          {firstName ? `Hi ${firstName}, what does your family need today?` : "What does your family need today?"}
-        </h1>
-
-        <section className="mt-4" aria-labelledby="categories-heading">
-          <h2 id="categories-heading" className="sr-only">Categories</h2>
-          <div className="grid grid-cols-4 gap-x-2 gap-y-4">
-            {tiles.map((t) => (
-              <CategoryTile key={t.id} {...t} />
-            ))}
-          </div>
-        </section>
-
-        <HeroCarousel slides={banners} />
-
-        <InstallAppPrompt variant="banner" className="mt-3" />
-
-        <HeroSubscriptionPlans plans={heroPlans} today={today} category={category} />
-
+      <div className="space-y-8 px-4 pt-4">
         {todayItems.length > 0 && (
-          <div className="mt-5">
-            <TodayCard items={todayItems} today={today} />
-          </div>
+          <ListGroup label="Today">
+            <ListRow icon={CalendarCheck} title="Today's deliveries" sub={todaySub} href="/app/plans" />
+          </ListGroup>
         )}
 
+        <article className="overflow-hidden rounded-[20px] border border-kids-ink/10 bg-white">
+          <CoverArt theme="kids" className="h-32 w-full" />
+          <div className="p-4">
+            <h2 className="font-kids text-[22px] font-semibold leading-tight text-kids-ink [text-wrap:balance]">Classes, camps and kits for your child</h2>
+            <p className="mt-1 text-[15px] text-kids-ink/75">From local teachers reviewed by RUXs.</p>
+            <Link href="/app/kids" className={actionClass("kids", "primary", "mt-4 w-full")}>
+              Explore Kids
+            </Link>
+          </div>
+        </article>
 
-        {kidsRail.length > 0 && (
-          <section className="mt-8" aria-labelledby="kids-heading">
-            <div className="flex items-end justify-between gap-3">
-              <h2 id="kids-heading" className="text-xl font-bold tracking-tight text-ink">Kids classes near you</h2>
-              <Link href="/app/kids/activities" className="inline-flex items-center gap-1 text-sm font-semibold text-accent">
-                See all <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
-            <ul className="-mx-4 mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
-              {kidsRail.map((a) => (
-                <li key={a.id} className="w-[220px] shrink-0 snap-start">
-                  <Link href={`/app/kids/services/${a.id}`} className="group block h-full overflow-hidden rounded-[16px] border border-line bg-surface transition-colors hover:border-ink/30">
-                    <CoverArt theme={a.category} className="h-24 w-full" />
-                    <span className="block p-3.5 pt-3">
-                      <span className="line-clamp-2 block text-[15px] font-semibold leading-snug text-ink">{a.name}</span>
-                      <span className="mt-1 flex items-center justify-between gap-1 text-sm text-muted">
-                        <span className="truncate">{a.vendor.name}</span>
-                        {a.vendor.reviewCount > 0 ? (
-                          <span className="flex shrink-0 items-center gap-0.5 text-xs font-semibold tabular-nums text-ink">
-                            <Star className="h-3 w-3 fill-[#E8A33D] text-[#E8A33D]" aria-hidden="true" />
-                            {a.vendor.rating.toFixed(1)}
-                            <span className="font-normal text-muted">({a.vendor.reviewCount})</span>
-                            <span className="sr-only">average rating from {a.vendor.reviewCount} reviews</span>
-                          </span>
-                        ) : (
-                          <span className="shrink-0 text-xs font-semibold text-muted">New</span>
-                        )}
-                      </span>
-                      <span className="mt-2 flex items-center justify-between text-sm">
-                        <span className="text-muted">Ages {a.ageMin}–{a.ageMax}</span>
-                        <span className="font-semibold tabular-nums text-ink">{formatINR(a.pricePaise)}</span>
-                      </span>
-                    </span>
-                  </Link>
-                </li>
+        <Section title="Child's age" tone="kids">
+          <AgeLinks />
+        </Section>
+
+        {classes.length > 0 && (
+          <Section title="Classes near you" href="/app/kids/activities" tone="kids">
+            <Rail label="Classes near you">
+              {classes.map((a) => (
+                <RailItem key={a.id} width="md">
+                  <MediaCard
+                    tone="kids"
+                    aspect="wide"
+                    cover={<CoverArt theme={a.category} />}
+                    title={a.name}
+                    meta={`${a.vendor.name} · Ages ${a.ageMin}–${a.ageMax}`}
+                    pricePaise={a.pricePaise}
+                    priceUnit="per session"
+                    href={`/app/kids/services/${a.id}`}
+                  />
+                </RailItem>
               ))}
-            </ul>
-          </section>
+            </Rail>
+          </Section>
         )}
 
-        <section className="mt-8" aria-labelledby="stores-heading">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h2 id="stores-heading" className="text-xl font-bold tracking-tight text-ink">Stores near you</h2>
-              {location.source !== "none" && (
-                <p className="text-sm text-muted tabular-nums">
-                  {stores.length} {stores.length === 1 ? "store" : "stores"} within {radius} km
-                </p>
-              )}
-            </div>
-            <SearchRadiusPicker km={radius} />
-          </div>
-          {location.source === "none" ? (
-            <div className="mt-4 rounded-[16px] bg-app-canvas p-6 text-center">
-              <MapPin className="mx-auto h-8 w-8 text-accent" aria-hidden="true" />
-              <p className="mt-2 font-semibold text-ink">Share your location to see stores</p>
-              <p className="mt-1 text-sm text-muted">We only show stores, classes and providers within {radius} km of you. Tap your location above, or add your address.</p>
-            </div>
-          ) : stores.length === 0 ? (
-            <div className="mt-4 rounded-[16px] bg-app-canvas p-6 text-center">
-              <House className="mx-auto h-8 w-8 text-brand-deep" aria-hidden="true" />
-              <p className="mt-2 font-semibold text-ink">No stores within {radius} km yet</p>
-              <p className="mt-1 text-sm text-muted">Try a wider radius, or check your location above.</p>
-            </div>
-          ) : (
-            <div className="mt-4">
-              <StoreFilterList stores={stores} />
+        {storeProducts.length > 0 && (
+          <Section title="RUXs Store" href="/app/kids/shop" tone="kids">
+            <Rail label="RUXs Store">
+              {storeProducts.map((p) => (
+                <RailItem key={p.id} width="sm">
+                  <MediaCard
+                    tone="kids"
+                    aspect="square"
+                    image={p.image}
+                    cover={<CoverArt theme={p.categoryId} />}
+                    title={p.name}
+                    meta={p.ageLabel}
+                    pricePaise={p.pricePaise}
+                    mrpPaise={p.mrpPaise}
+                    href={`/app/kids/shop/p/${p.slug}`}
+                  />
+                </RailItem>
+              ))}
+            </Rail>
+          </Section>
+        )}
+
+        <Section title="Daily essentials">
+          {daily.length > 0 && (
+            <div className="grid grid-cols-4 gap-x-2 gap-y-4">
+              {daily.map((k) => (
+                <CategoryTile key={k.id} id={k.id} label={k.shortLabel} href={`/app/category/${k.id}`} />
+              ))}
             </div>
           )}
-        </section>
+          <h3 className="pt-5 text-[15px] font-semibold text-ink">Stores near you</h3>
+          {location.source === "none" ? (
+            <AppEmptyState
+              framed
+              icon={MapPin}
+              title="Share your location"
+              body={`We show stores within ${searchRadius.km} km of you.`}
+              action={
+                <Link href="/app/account?next=/app" className={actionClass("daily", "secondary")}>
+                  Add my address
+                </Link>
+              }
+            />
+          ) : stores.length === 0 ? (
+            <AppEmptyState
+              framed
+              icon={House}
+              title={`No stores within ${searchRadius.km} km yet`}
+              body="Try a wider radius on the stores list."
+              action={
+                <Link href="/app/search" className={actionClass("daily", "secondary")}>
+                  Change radius
+                </Link>
+              }
+            />
+          ) : (
+            <>
+              <ul role="list" className="space-y-4">
+                {stores.slice(0, 4).map((store) => (
+                  <li key={store.id}>
+                    <StoreCard store={store} />
+                  </li>
+                ))}
+              </ul>
+              <Link
+                href="/app/search"
+                className="inline-flex min-h-11 items-center rounded-control text-[15px] font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                See all stores
+              </Link>
+            </>
+          )}
+        </Section>
 
+        <HeroCarousel slides={banners} />
       </div>
       <ViewCartBar />
     </div>

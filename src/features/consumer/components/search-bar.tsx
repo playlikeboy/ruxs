@@ -9,9 +9,9 @@ export function SearchBar({ defaultValue = "" }: { defaultValue?: string }) {
         name="q"
         type="search"
         defaultValue={defaultValue}
-        placeholder="Search classes, kits, tiffin, stores…"
+        placeholder="Search stores and items"
         aria-label="Search stores and items"
-        className="h-14 w-full rounded-2xl border border-line bg-white pl-12 pr-4 text-base text-ink placeholder:text-muted transition-colors focus:border-accent focus:outline-2 focus:outline-offset-2 focus:outline-accent"
+        className="h-12 w-full rounded-control border border-line bg-surface pl-12 pr-4 text-base text-ink placeholder:text-muted transition-colors focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       />
     </form>
   );

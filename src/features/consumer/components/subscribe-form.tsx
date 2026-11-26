@@ -7,10 +7,12 @@ import { Minus, Plus } from "lucide-react";
 import { formatINR } from "@/core/money";
 import { WEEKDAYS } from "@/config/service-kinds";
 import { subscribe } from "@/features/consumer/actions";
+import { StickyActionBar } from "@/components/app-ui/sticky-action-bar";
+import { actionClass } from "@/components/app-ui/tone";
 
 const DAY_LABEL: Record<string, string> = { mon: "M", tue: "T", wed: "W", thu: "T", fri: "F", sat: "S", sun: "S" };
 const DAY_NAME: Record<string, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
-const ROUND_BUTTON = "flex h-11 w-11 items-center justify-center rounded-full border border-line text-ink transition hover:bg-app-canvas disabled:opacity-40";
+const ROUND_BUTTON = "flex h-11 w-11 items-center justify-center rounded-full border border-line text-ink transition-colors hover:bg-app-canvas disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export function SubscribeForm({
   productId,
@@ -68,7 +70,7 @@ export function SubscribeForm({
         <h2 className="text-[15px] font-semibold text-ink">Which days?</h2>
         <div className="mt-3 flex flex-wrap gap-2">
           {presets.map((p) => (
-            <button key={p.label} type="button" onClick={() => setDays(p.days)} aria-pressed={p.days.join() === days.join()} className={"h-10 rounded-full border px-3.5 text-[13px] font-medium transition " + (p.days.join() === days.join() ? "border-ink bg-ink text-white" : "border-line text-muted hover:border-ink/30")}>
+            <button key={p.label} type="button" onClick={() => setDays(p.days)} aria-pressed={p.days.join() === days.join()} className={"min-h-11 rounded-full border px-4 text-[15px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " + (p.days.join() === days.join() ? "border-ink bg-ink text-white" : "border-line text-ink hover:border-ink/30")}>
               {p.label}
             </button>
           ))}
@@ -81,7 +83,7 @@ export function SubscribeForm({
               onClick={() => toggle(d)}
               aria-pressed={days.includes(d)}
               aria-label={DAY_NAME[d]}
-              className={"aspect-square rounded-full text-sm font-semibold transition " + (days.includes(d) ? "bg-accent text-white" : "bg-app-canvas text-muted hover:bg-line")}
+              className={"flex aspect-square min-h-11 items-center justify-center rounded-full text-[15px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " + (days.includes(d) ? "bg-ink text-white" : "bg-app-canvas text-ink hover:bg-line")}
             >
               {DAY_LABEL[d]}
             </button>
@@ -92,21 +94,27 @@ export function SubscribeForm({
       <section>
         <label className="block">
           <span className="text-[15px] font-semibold text-ink">Start from</span>
-          <input type="date" min={minStart} value={startsOn} onChange={(e) => setStartsOn(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-line bg-surface px-3.5 text-[15px] text-ink focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30" />
+          <input type="date" min={minStart} value={startsOn} onChange={(e) => setStartsOn(e.target.value)} className="mt-2 h-12 w-full rounded-control border border-line bg-surface px-3.5 text-base text-ink focus:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
         </label>
       </section>
 
-      <section className="rounded-2xl bg-app-canvas p-4 text-sm">
-        <div className="flex justify-between gap-3 text-muted"><span>{formatINR(pricePaise)} × {qty} × {days.length} days</span><span className="font-semibold text-ink tabular-nums">{formatINR(weekly)}/week</span></div>
+      <section aria-label="Plan summary" className="rounded-card border border-line bg-surface p-4 text-[15px]">
+        <div className="flex justify-between gap-3 text-muted">
+          <span className="tabular-nums">
+            {formatINR(pricePaise)} × {qty} × {days.length} days
+          </span>
+          <span className="font-semibold text-ink tabular-nums">{formatINR(weekly)}/week</span>
+        </div>
         {depositPaise > 0 && assetName && (
-          <div className="mt-2 flex justify-between gap-3 text-muted"><span>Refundable {assetName} deposit (one time)</span><span className="tabular-nums">{formatINR(depositPaise * qty)}</span></div>
+          <div className="mt-2 flex justify-between gap-3 text-muted">
+            <span>Refundable {assetName} deposit (one time)</span>
+            <span className="tabular-nums">{formatINR(depositPaise * qty)}</span>
+          </div>
         )}
-        <p className="mt-3 text-xs leading-5 text-muted">
-          No upfront payment. You&apos;re billed monthly for what&apos;s delivered. Skip any day from the Plans tab before the cutoff.
-        </p>
+        <p className="mt-3 text-[13px] leading-snug text-muted">No upfront payment. Billed monthly for what&apos;s delivered.</p>
       </section>
 
-      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md border-t border-line bg-surface px-4 py-3">
+      <StickyActionBar>
         <button
           type="button"
           disabled={pending || days.length === 0}
@@ -125,11 +133,11 @@ export function SubscribeForm({
               router.push("/app/plans");
             });
           }}
-          className="h-14 w-full rounded-2xl bg-accent text-[15px] font-bold text-white shadow-[0_2px_5px_rgba(189,75,42,0.14)] transition hover:bg-accent/90 active:scale-[0.98] disabled:opacity-60"
+          className={actionClass("daily", "primary", "w-full")}
         >
           {pending ? "Starting…" : hasAddress ? "Start subscription" : "Add address to subscribe"}
         </button>
-      </div>
+      </StickyActionBar>
     </div>
   );
 }

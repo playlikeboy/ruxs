@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { ChevronDown, ChevronUp, Crosshair, ExternalLink, MapPin, Navigation } from "lucide-react";
 import { saveProfile } from "@/features/consumer/actions";
 import { parseMapsCoordinates } from "@/core/maps";
+import { actionClass } from "@/components/app-ui/tone";
 
 export interface ProfileDefaults {
   name: string;
@@ -22,11 +23,11 @@ export interface ProfileDefaults {
 }
 
 const inputClass =
-  "mt-1 h-12 w-full rounded-xl border border-line bg-surface px-3.5 text-[15px] text-ink placeholder:text-muted focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
+  "mt-1 h-12 w-full rounded-control border border-line bg-surface px-3.5 text-base text-ink placeholder:text-muted focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
 const smallInputClass =
-  "mt-1 h-11 w-full rounded-lg border border-line bg-surface px-2.5 text-ink placeholder:text-muted focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
+  "mt-1 h-12 w-full rounded-control border border-line bg-surface px-3 text-base text-ink placeholder:text-muted focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
 const labelClass = "text-[13px] font-medium text-muted";
-const smallLabelClass = "text-xs font-medium text-muted";
+const smallLabelClass = "text-[13px] font-medium text-muted";
 
 export function ProfileForm({ defaults, next }: { defaults: ProfileDefaults; next?: string }) {
   const router = useRouter();
@@ -111,7 +112,7 @@ export function ProfileForm({ defaults, next }: { defaults: ProfileDefaults; nex
         </label>
 
         <label className="block">
-          <span className={labelClass}>Mobile number (for delivery coordination)</span>
+          <span className={labelClass}>Mobile number</span>
           <input
             autoComplete="tel"
             inputMode="tel"
@@ -178,14 +179,14 @@ export function ProfileForm({ defaults, next }: { defaults: ProfileDefaults; nex
             onClick={() => setShowOptionalFields((v) => !v)}
             aria-expanded={showOptionalFields}
             aria-controls="profile-optional-fields"
-            className="flex min-h-10 items-center gap-1.5 py-1 text-xs font-semibold text-accent hover:underline"
+            className="flex min-h-11 items-center gap-1.5 py-1 text-[15px] font-semibold text-accent hover:underline"
           >
             {showOptionalFields ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
-            {showOptionalFields ? "Hide extra details" : "Add tower, floor or landmark (optional)"}
+            {showOptionalFields ? "Hide extra details" : "Add tower, floor or landmark"}
           </button>
 
           {showOptionalFields && (
-            <div id="profile-optional-fields" className="mt-2 grid grid-cols-3 gap-2 rounded-xl bg-app-canvas p-3">
+            <div id="profile-optional-fields" className="mt-2 grid grid-cols-3 gap-2">
               <label className="block">
                 <span className={smallLabelClass}>Tower / Block</span>
                 <input
@@ -220,19 +221,14 @@ export function ProfileForm({ defaults, next }: { defaults: ProfileDefaults; nex
       </div>
 
       {/* 3. Google Maps GPS Location */}
-      <div className="rounded-2xl border border-line bg-surface p-4">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent/10 text-accent">
-            <MapPin className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div>
-            <h3 className="text-sm font-bold text-ink">Map pin for delivery</h3>
-            <p className="text-xs text-muted">Stores and delivery partners use this to reach your gate</p>
-          </div>
-        </div>
+      <div className="border-t border-line pt-5">
+        <h3 className="flex items-center gap-1.5 text-[15px] font-semibold text-ink">
+          <MapPin className="h-4 w-4 text-accent" aria-hidden="true" />
+          Map pin
+        </h3>
 
         {form.latitude != null && form.longitude != null ? (
-          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-good/20 bg-good/5 p-3 text-xs text-good">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px] text-good">
             <div className="flex items-center gap-2">
               <Navigation className="h-4 w-4 shrink-0 text-good" aria-hidden="true" />
               <span className="font-semibold tabular-nums">
@@ -243,14 +239,14 @@ export function ProfileForm({ defaults, next }: { defaults: ProfileDefaults; nex
               href={`https://www.google.com/maps/search/?api=1&query=${form.latitude},${form.longitude}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex min-h-10 shrink-0 items-center gap-1 text-xs font-bold text-accent hover:underline"
+              className="flex min-h-11 shrink-0 items-center gap-1 text-[13px] font-semibold text-accent hover:underline"
             >
               Check on Maps <ExternalLink className="h-3 w-3" aria-hidden="true" />
               <span className="sr-only">(opens in a new tab)</span>
             </a>
           </div>
         ) : (
-          <p className="mt-2 text-xs text-muted">No exact pin set yet.</p>
+          <p className="mt-1 text-[13px] text-muted">No pin set yet.</p>
         )}
 
         <div className="mt-3 flex flex-wrap gap-2">
@@ -258,16 +254,16 @@ export function ProfileForm({ defaults, next }: { defaults: ProfileDefaults; nex
             type="button"
             disabled={locating}
             onClick={handleDetectLocation}
-            className="flex h-11 items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-[13px] font-semibold text-ink transition hover:bg-app-canvas active:scale-95 disabled:opacity-60"
+            className={actionClass("daily", "secondary", "w-full")}
           >
-            <Crosshair className={`h-3.5 w-3.5 text-accent ${locating ? "animate-spin" : ""}`} aria-hidden="true" />
+            <Crosshair className={`h-4 w-4 text-accent ${locating ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
             {locating ? "Finding you…" : "Use my current location"}
           </button>
         </div>
 
         <div className="mt-3">
           <label className="block">
-            <span className={smallLabelClass}>Or paste a Google Maps link or coordinates</span>
+            <span className={smallLabelClass}>Or paste a Google Maps link</span>
             <input
               type="text"
               value={mapsInput}
@@ -279,16 +275,16 @@ export function ProfileForm({ defaults, next }: { defaults: ProfileDefaults; nex
         </div>
       </div>
 
-      <p className="text-xs text-muted">
-        Stores only see your name, flat, phone and map pin after you order or subscribe so they can deliver on time.
+      <p className="text-[13px] text-muted">
+        Stores see your name, flat, phone and pin only after you order or subscribe.
       </p>
 
       <button
         type="submit"
         disabled={pending}
-        className="flex h-13 w-full items-center justify-center rounded-xl bg-accent py-3.5 text-[15px] font-bold text-white shadow-sm transition hover:bg-accent/90 active:scale-[0.98] disabled:opacity-60"
+        className={actionClass("daily", "primary", "w-full")}
       >
-        {pending ? "Saving…" : "Save address & pin"}
+        {pending ? "Saving…" : "Save address"}
       </button>
     </form>
   );

@@ -23,7 +23,7 @@ export function CancelOrderButton({ orderId }: { orderId: string }) {
           }
         });
       }}
-      className="h-12 w-full rounded-xl border border-bad/30 text-sm font-semibold text-bad transition hover:bg-bad/5 disabled:opacity-60"
+      className="inline-flex min-h-12 w-full items-center justify-center rounded-control border border-line bg-surface px-5 text-[15px] font-semibold text-bad transition-colors hover:border-bad/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50"
     >
       {pending ? "Cancelling…" : "Cancel order"}
     </button>

@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Calendar, Clock, MapPin, Star } from "lucide-react";
+import { CalendarClock, ChevronDown, Star } from "lucide-react";
 import { toast } from "sonner";
-import { UiIcon } from "@/components/ui/app-icon";
 import { cn } from "@/components/ui/cn";
 import { canGuardianCancel, guardianStatusLabel, isReviewEligible } from "@/core/kids/booking-status";
 import { formatINR } from "@/core/money";
@@ -15,7 +14,10 @@ import {
   cancelWorkshopEnrollmentAction,
   submitKidsReviewAction,
 } from "../actions";
-import { kidsPrimaryButton, kidsSecondaryButton } from "./kids-ui";
+import { ListGroup } from "@/components/app-ui/list-row";
+import { Pill, type PillTone } from "@/components/app-ui/pill";
+import { AppEmptyState } from "@/components/app-ui/empty-state";
+import { actionClass } from "@/components/app-ui/tone";
 
 interface BookingRow {
   booking: {
@@ -76,15 +78,25 @@ interface EnrollmentRow {
 const dateFmt = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 const timeFmt = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
-const card = "rounded-[20px] border border-kids-ink/10 bg-white p-4";
-const chip = "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold";
 const cancelButton =
-  "inline-flex min-h-10 items-center rounded-full border border-bad/30 px-4 text-sm font-semibold text-bad hover:bg-bad/5 disabled:opacity-50";
+  "inline-flex min-h-11 items-center rounded-full border border-bad/30 bg-white px-4 text-[15px] font-semibold text-bad hover:bg-bad/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink disabled:opacity-50";
 
-function statusTone(status: string) {
-  if (status === "confirmed" || status === "completed") return "border-good/30 bg-kids-mint/50 text-good";
-  if (status === "cancelled") return "border-bad/25 bg-bad/5 text-bad";
-  return "border-kids-ink/15 bg-kids-ink/[0.04] text-kids-ink/80";
+/** Status is a word plus colour: good once confirmed/done, warn while waiting, bad when cancelled. */
+function classTone(status: string, startsAt: Date): PillTone {
+  if (status === "confirmed" || status === "completed") return "good";
+  if (status === "cancelled") return "bad";
+  if (status === "held") return startsAt > new Date() ? "warn" : "neutral";
+  return "neutral";
+}
+
+function seatTone(status: string): PillTone {
+  if (status === "confirmed" || status === "completed") return "good";
+  if (status === "cancelled") return "bad";
+  return "neutral";
+}
+
+function seatLabel(status: string) {
+  return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
 export function BookingsManager({
@@ -95,7 +107,6 @@ export function BookingsManager({
   initialEnrollments: EnrollmentRow[];
 }) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"classes" | "workshops">("classes");
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [reviewingBooking, setReviewingBooking] = useState<BookingRow | null>(null);
   const [rating, setRating] = useState<number>(5);
@@ -180,195 +191,137 @@ export function BookingsManager({
     }
   };
 
-  const tab = (key: "classes" | "workshops", label: string, count: number, icon: "sparkle" | "camp") => (
-    <button
-      type="button"
-      onClick={() => setActiveTab(key)}
-      aria-pressed={activeTab === key}
-      className={cn(
-        "inline-flex min-h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors",
-        activeTab === key ? "border-kids-ink bg-kids-ink text-white" : "border-kids-ink/15 bg-white text-kids-ink hover:border-kids-ink/40"
-      )}
-    >
-      <UiIcon name={icon} /> {label} ({count})
-    </button>
-  );
+  const now = new Date();
+  const classRows = initialBookings.map((row) => {
+    const startDate = new Date(row.booking.startsAt);
+    return { row, startDate, upcoming: startDate > now && row.booking.bookingStatus !== "cancelled" };
+  });
+  const seatRows = initialEnrollments.map((row) => ({
+    row,
+    upcoming: row.workshop.endDate >= today && row.enrollment.status !== "cancelled",
+  }));
+  const upcomingClasses = classRows.filter((c) => c.upcoming).sort((x, y) => x.startDate.getTime() - y.startDate.getTime());
+  const pastClasses = classRows.filter((c) => !c.upcoming);
+  const upcomingSeats = seatRows.filter((w) => w.upcoming);
+  const pastSeats = seatRows.filter((w) => !w.upcoming);
+  const upcomingCount = upcomingClasses.length + upcomingSeats.length;
+  const pastCount = pastClasses.length + pastSeats.length;
+
+  const classItem = ({ row, startDate }: { row: BookingRow; startDate: Date }) => {
+    const { booking, service, child, vendor } = row;
+    const canReview = isReviewEligible(booking.bookingStatus);
+    const canCancel = canGuardianCancel(booking.bookingStatus, startDate);
+    const total = booking.priceSnapshotPaise + (booking.materialFeeSnapshotPaise || 0);
+    return (
+      <li key={booking.id} className="px-4 py-3">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-[15px] font-semibold text-kids-ink">{service?.title ?? "Activity session"}</h3>
+            <p className="truncate text-[13px] tabular-nums text-kids-ink/75">
+              {child.displayName} · {dateFmt.format(startDate)}, {timeFmt.format(startDate)}
+            </p>
+            <p className="truncate text-[13px] tabular-nums text-kids-ink/75">
+              {vendor.name} · {formatINR(total)}
+              <span className="sr-only">, ref {booking.number}</span>
+            </p>
+          </div>
+          <Pill tone={classTone(booking.bookingStatus, startDate)}>{guardianStatusLabel(booking.bookingStatus, startDate)}</Pill>
+        </div>
+        {(canReview || canCancel) && (
+          <div className="mt-2 flex justify-end">
+            {canReview ? (
+              <button type="button" onClick={() => openReview(row)} className={actionClass("kids", "secondary", "min-h-11 px-4")}>
+                <Star className="h-4 w-4" aria-hidden="true" />
+                Leave a review
+              </button>
+            ) : (
+              <button type="button" disabled={cancellingId === booking.id} onClick={() => handleCancelBooking(booking.id)} className={cancelButton}>
+                {cancellingId === booking.id ? "Cancelling…" : booking.bookingStatus === "held" ? "Withdraw request" : "Cancel booking"}
+              </button>
+            )}
+          </div>
+        )}
+      </li>
+    );
+  };
+
+  const seatItem = ({ row }: { row: EnrollmentRow }) => {
+    const { enrollment, workshop, child, vendor } = row;
+    const canCancel = enrollment.status === "confirmed" && workshop.startDate > today;
+    const dates = workshop.startDate === workshop.endDate ? workshop.startDate : `${workshop.startDate} – ${workshop.endDate}`;
+    return (
+      <li key={enrollment.id} className="px-4 py-3">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-[15px] font-semibold text-kids-ink">{workshop.title}</h3>
+            <p className="truncate text-[13px] tabular-nums text-kids-ink/75">
+              {child.displayName} · {dates}
+            </p>
+            <p className="truncate text-[13px] tabular-nums text-kids-ink/75">
+              {vendor.name} · {formatINR(enrollment.priceSnapshotPaise)}
+            </p>
+          </div>
+          <Pill tone={seatTone(enrollment.status)}>{seatLabel(enrollment.status)}</Pill>
+        </div>
+        {canCancel && (
+          <div className="mt-2 flex justify-end">
+            <button type="button" disabled={cancellingId === enrollment.id} onClick={() => handleCancelEnrollment(enrollment.id)} className={cancelButton}>
+              {cancellingId === enrollment.id ? "Cancelling…" : "Cancel seat"}
+            </button>
+          </div>
+        )}
+      </li>
+    );
+  };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {actionError && (
-        <p role="alert" className="rounded-[16px] border border-bad/25 bg-bad/5 p-3 text-sm font-medium text-bad">
+        <p role="alert" className="text-[15px] font-semibold text-bad">
           {actionError}
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        {tab("classes", "Classes", initialBookings.length, "sparkle")}
-        {tab("workshops", "Workshops", initialEnrollments.length, "camp")}
-      </div>
-
-      {activeTab === "classes" && (
-        <div className="space-y-3">
-          {initialBookings.length === 0 ? (
-            <div className="rounded-[20px] border border-dashed border-kids-ink/20 bg-white p-8 text-center">
-              <UiIcon name="sparkle" className="h-6 w-6 text-accent" />
-              <h3 className="mt-2 text-base font-semibold text-kids-ink">No class bookings yet</h3>
-              <p className="mt-1 text-sm text-kids-ink/65">Find a class near you and request a time that suits your child.</p>
-              <Link href="/app/kids/activities" className={cn(kidsPrimaryButton, "mt-4")}>
-                Explore classes
-              </Link>
-            </div>
-          ) : (
-            initialBookings.map((row) => {
-              const { booking, service, child, vendor } = row;
-              const startDate = new Date(booking.startsAt);
-              const isCompleted = isReviewEligible(booking.bookingStatus);
-              const canCancel = canGuardianCancel(booking.bookingStatus, startDate);
-
-              return (
-                <article key={booking.id} className={card}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className={cn(chip, "border-kids-ink/15 bg-kids-peach/50 text-kids-ink")}>
-                          <UiIcon name="age" /> {child.displayName}
-                        </span>
-                        <span className={cn(chip, statusTone(booking.bookingStatus))}>
-                          {guardianStatusLabel(booking.bookingStatus, startDate)}
-                        </span>
-                      </div>
-
-                      <h3 className="mt-1.5 text-base font-semibold text-kids-ink">{service?.title ?? "Activity session"}</h3>
-                      <Link
-                        href={`/app/kids/providers/${vendor.slug}`}
-                        className="text-sm font-medium text-kids-ink/70 underline-offset-4 hover:text-kids-ink hover:underline"
-                      >
-                        By {vendor.name}
-                      </Link>
-                    </div>
-
-                    <div className="shrink-0 text-right">
-                      <span className="text-base font-semibold tabular-nums text-kids-ink">
-                        {formatINR(booking.priceSnapshotPaise + (booking.materialFeeSnapshotPaise || 0))}
-                      </span>
-                      <span className="block text-xs text-kids-ink/60">Ref {booking.number}</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-kids-ink/10 pt-2.5 text-sm text-kids-ink/75">
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-4 w-4" aria-hidden="true" />
-                      <span>{dateFmt.format(startDate)}</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-4 w-4" aria-hidden="true" />
-                      <span className="tabular-nums">{timeFmt.format(startDate)}</span>
-                    </span>
-                    <span className="capitalize">{booking.deliveryMode}</span>
-                  </div>
-
-                  {booking.address && (
-                    <p className="mt-2 flex items-center gap-1 text-sm text-kids-ink/65">
-                      <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{booking.address}</span>
-                    </p>
-                  )}
-
-                  {(isCompleted || canCancel || booking.bookingStatus === "confirmed") && (
-                    <div className="mt-3 flex items-center justify-end gap-2 border-t border-kids-ink/10 pt-2.5">
-                      {isCompleted ? (
-                        <button type="button" onClick={() => openReview(row)} className={cn(kidsSecondaryButton, "min-h-10 px-4")}>
-                          <Star className="h-4 w-4 fill-kids-sunny text-warn" aria-hidden="true" />
-                          Leave a review
-                        </button>
-                      ) : canCancel ? (
-                        <button
-                          type="button"
-                          disabled={cancellingId === booking.id}
-                          onClick={() => handleCancelBooking(booking.id)}
-                          className={cancelButton}
-                        >
-                          {cancellingId === booking.id ? "Cancelling…" : booking.bookingStatus === "held" ? "Withdraw request" : "Cancel booking"}
-                        </button>
-                      ) : (
-                        <span className="text-sm text-kids-ink/65">You can review once {vendor.name} marks this session done.</span>
-                      )}
-                    </div>
-                  )}
-                </article>
-              );
-            })
-          )}
-        </div>
+      {upcomingCount === 0 ? (
+        <AppEmptyState
+          tone="kids"
+          framed
+          icon={CalendarClock}
+          title="No upcoming bookings"
+          body="Find a class and request a time that suits your child."
+          action={
+            <Link href="/app/kids/activities" className={actionClass("kids")}>
+              Find a class
+            </Link>
+          }
+        />
+      ) : (
+        <section aria-labelledby="kids-upcoming" className="space-y-3">
+          <h2 id="kids-upcoming" className="font-kids text-[17px] font-semibold text-kids-ink">Upcoming</h2>
+          <ListGroup tone="kids" label="Upcoming bookings">
+            {upcomingClasses.map(classItem)}
+            {upcomingSeats.map(seatItem)}
+          </ListGroup>
+        </section>
       )}
 
-      {activeTab === "workshops" && (
-        <div className="space-y-3">
-          {initialEnrollments.length === 0 ? (
-            <div className="rounded-[20px] border border-dashed border-kids-ink/20 bg-white p-8 text-center">
-              <UiIcon name="camp" className="h-6 w-6 text-accent" />
-              <h3 className="mt-2 text-base font-semibold text-kids-ink">No workshop seats yet</h3>
-              <p className="mt-1 text-sm text-kids-ink/65">Holiday camps and weekend workshops from providers near you show up here once you reserve a seat.</p>
-              <Link href="/app/kids/workshops" className={cn(kidsPrimaryButton, "mt-4")}>
-                Browse workshops
-              </Link>
-            </div>
-          ) : (
-            initialEnrollments.map(({ enrollment, workshop, child, vendor }) => {
-              const isConfirmed = enrollment.status === "confirmed";
-              const canCancel = isConfirmed && workshop.startDate > today;
-
-              return (
-                <article key={enrollment.id} className={card}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className={cn(chip, "border-kids-ink/15 bg-kids-peach/50 text-kids-ink")}>
-                          <UiIcon name="age" /> {child.displayName}
-                        </span>
-                        <span className={cn(chip, "capitalize", statusTone(enrollment.status))}>{enrollment.status}</span>
-                      </div>
-
-                      <h3 className="mt-1.5 text-base font-semibold text-kids-ink">{workshop.title}</h3>
-                      <Link
-                        href={`/app/kids/providers/${vendor.slug}`}
-                        className="text-sm font-medium text-kids-ink/70 underline-offset-4 hover:text-kids-ink hover:underline"
-                      >
-                        By {vendor.name}
-                      </Link>
-                    </div>
-
-                    <div className="shrink-0 text-right">
-                      <span className="text-base font-semibold tabular-nums text-kids-ink">{formatINR(enrollment.priceSnapshotPaise)}</span>
-                      <span className="block text-xs text-kids-ink/60">ID {enrollment.id.slice(0, 8)}</span>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-kids-ink/10 pt-2.5 text-sm text-kids-ink/75">
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-4 w-4" aria-hidden="true" />
-                      <span className="tabular-nums">{workshop.startDate} – {workshop.endDate}</span>
-                    </span>
-                    <span className="capitalize">{workshop.venueOrMode}</span>
-                  </div>
-
-                  {canCancel && (
-                    <div className="mt-3 flex items-center justify-end border-t border-kids-ink/10 pt-2.5">
-                      <button
-                        type="button"
-                        disabled={cancellingId === enrollment.id}
-                        onClick={() => handleCancelEnrollment(enrollment.id)}
-                        className={cancelButton}
-                      >
-                        {cancellingId === enrollment.id ? "Cancelling…" : "Cancel seat"}
-                      </button>
-                    </div>
-                  )}
-                </article>
-              );
-            })
-          )}
-        </div>
+      {pastCount > 0 && (
+        <ListGroup tone="kids" label="Past bookings">
+          <li>
+            <details className="group">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-[15px] font-semibold text-kids-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kids-ink [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0 flex-1 truncate">
+                  Past bookings <span className="font-normal text-kids-ink/75 tabular-nums">({pastCount})</span>
+                </span>
+                <ChevronDown className="h-5 w-5 shrink-0 text-kids-ink/40 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+              </summary>
+              <ul role="list" className="divide-y divide-kids-ink/10 border-t border-kids-ink/10">
+                {pastClasses.map(classItem)}
+                {pastSeats.map(seatItem)}
+              </ul>
+            </details>
+          </li>
+        </ListGroup>
       )}
 
       <dialog
@@ -422,10 +375,10 @@ export function BookingsManager({
             )}
 
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setReviewingBooking(null)} className={kidsSecondaryButton}>
+              <button type="button" onClick={() => setReviewingBooking(null)} className={actionClass("kids", "secondary")}>
                 Cancel
               </button>
-              <button type="submit" disabled={isSubmitting} className={cn(kidsPrimaryButton, "disabled:opacity-50")}>
+              <button type="submit" disabled={isSubmitting} className={actionClass("kids")}>
                 {isSubmitting ? "Posting…" : "Submit review"}
               </button>
             </div>

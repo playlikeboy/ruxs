@@ -47,9 +47,9 @@ export function StockAlertButton({
       aria-busy={pending}
       aria-pressed={on}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-full font-bold transition active:scale-[0.97] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink",
-        on ? "border border-kids-ink/20 bg-white text-kids-ink hover:border-kids-ink/40" : "bg-kids-ink text-white shadow-xs hover:bg-kids-ink/90",
-        size === "lg" ? "min-h-12 w-full px-5 text-[15px]" : "min-h-10 px-4 text-sm"
+        "inline-flex items-center justify-center gap-1.5 rounded-full font-semibold transition active:scale-[0.97] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink",
+        on ? "border border-kids-ink/20 bg-white text-kids-ink hover:border-kids-ink/40" : "bg-kids-ink text-white hover:bg-kids-ink/90",
+        size === "lg" ? "min-h-12 w-full px-5 text-[15px]" : "min-h-11 px-4 text-[15px]"
       )}
     >
       <Icon className="h-4 w-4" aria-hidden="true" />

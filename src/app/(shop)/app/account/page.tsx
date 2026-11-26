@@ -1,26 +1,48 @@
-import Link from "next/link";
-import { CalendarCheck, CalendarClock, ChevronRight, Package, ReceiptIndianRupee, Store } from "lucide-react";
+import { CalendarCheck, CalendarClock, ChevronDown, LifeBuoy, ReceiptIndianRupee, Shield, Store, Ticket, UsersRound } from "lucide-react";
+import type { ReactNode } from "react";
 import { getMyLocation, getMyProfile } from "@/features/consumer/queries";
-import { PageHeader } from "@/features/consumer/components/page-header";
 import { ProfileForm } from "@/features/consumer/components/profile-form";
 import { SignOutButton } from "@/features/consumer/components/sign-out-button";
 import { NotificationSettings } from "@/features/notifications/components/notification-settings";
 import { getMyNotificationPreferences } from "@/features/notifications/actions";
 import { InstallAppPrompt } from "@/components/pwa/install-app-prompt";
 import { TapFeedbackSwitch } from "@/components/ui/tap-feedback";
+import { ScreenHeader } from "@/components/app-ui/screen-header";
+import { Section } from "@/components/app-ui/section";
+import { ListGroup, ListRow } from "@/components/app-ui/list-row";
+import { actionClass } from "@/components/app-ui/tone";
 
 export const metadata = { title: "Account" };
 
-const SHORTCUTS = [
-  { href: "/app/orders", label: "Orders", sub: "Cart orders", icon: ReceiptIndianRupee },
-  { href: "/app/plans", label: "Plans", sub: "Daily deliveries", icon: CalendarCheck },
-  { href: "/app/kids/shop/orders", label: "Store orders", sub: "RUXs Store", icon: Package },
-  { href: "/app/bookings", label: "Bookings", sub: "Sessions", icon: CalendarClock },
+const ACTIVITY = [
+  { href: "/app/orders", title: "Orders", icon: ReceiptIndianRupee },
+  { href: "/app/plans", title: "Plans & bills", icon: CalendarCheck },
+  { href: "/app/kids/bookings", title: "Bookings", icon: CalendarClock },
+  { href: "/app/kids/children", title: "Children", icon: UsersRound },
+  { href: "/app/kids/passes", title: "Passes", icon: Ticket },
 ];
 
 function num(v: string | undefined): number | null {
   const n = v ? Number(v) : NaN;
   return Number.isFinite(n) ? n : null;
+}
+
+/** A settings row that opens in place (native <details>, works without JS). */
+function DisclosureRow({ title, sub, open, children }: { title: string; sub?: string; open?: boolean; children: ReactNode }) {
+  return (
+    <li>
+      <details className="group" open={open}>
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 transition-colors hover:bg-app-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px] font-semibold leading-snug text-ink">{title}</span>
+            {sub && <span className="block truncate text-[13px] leading-snug text-muted">{sub}</span>}
+          </span>
+          <ChevronDown className="h-5 w-5 shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+        </summary>
+        <div className="px-4 pb-5 pt-1">{children}</div>
+      </details>
+    </li>
+  );
 }
 
 export default async function AccountPage({
@@ -50,86 +72,55 @@ export default async function AccountPage({
     latitude: profile?.latitude ?? num(sp.lat) ?? gps?.latitude ?? null,
     longitude: profile?.longitude ?? num(sp.lng) ?? gps?.longitude ?? null,
   };
+  const addressLine = profile ? [profile.flat, profile.society, profile.area, profile.city].filter(Boolean).join(", ") : "Not added yet";
 
   return (
     <div className="pb-10">
-      <PageHeader title="Account" back={next} />
-      <div className="px-4 pt-5">
-        <div className="flex items-center gap-4">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-ink text-2xl font-bold text-white" aria-hidden="true">
+      {next ? <ScreenHeader title="Account" back={next} /> : <ScreenHeader size="large" title="Account" />}
+
+      <div className="space-y-8 px-4 pt-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-ink text-[17px] font-bold text-white" aria-hidden="true">
             {(defaults.name || user.primaryEmail || "?").charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <p className="truncate text-xl font-semibold text-ink">{defaults.name || "Welcome"}</p>
-            <p className="truncate text-sm text-muted">{user.primaryEmail}</p>
+            <p className="truncate text-[17px] font-semibold leading-tight text-ink">{defaults.name || "Welcome"}</p>
+            {user.primaryEmail && <p className="truncate text-[13px] text-muted">{user.primaryEmail}</p>}
           </div>
         </div>
 
-        <nav aria-label="Your activity" className="mt-5">
-          <ul className="grid grid-cols-2 gap-2.5">
-            {SHORTCUTS.map(({ href, label, sub, icon: Icon }) => (
-              <li key={href}>
-                <Link
-                  href={href}
-                  className="flex min-h-16 items-center gap-3 rounded-[16px] border border-line bg-surface px-3.5 py-3 transition-colors hover:border-ink/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-brand-peach text-accent">
-                    <Icon className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[15px] font-semibold text-ink">{label}</span>
-                    <span className="block truncate text-xs text-muted">{sub}</span>
-                  </span>
-                </Link>
-              </li>
+        <Section title="Your activity">
+          <ListGroup label="Your activity">
+            {ACTIVITY.map((a) => (
+              <ListRow key={a.href} href={a.href} title={a.title} icon={a.icon} />
             ))}
-          </ul>
-        </nav>
+          </ListGroup>
+        </Section>
 
-        <InstallAppPrompt variant="card" className="mt-5" />
-        <div className="mt-5 rounded-[16px] border border-line bg-surface px-4">
-          <TapFeedbackSwitch />
-        </div>
+        <Section title="Settings">
+          <ListGroup label="Settings">
+            <DisclosureRow title="Delivery address" sub={addressLine} open={!profile || Boolean(next)}>
+              <ProfileForm defaults={defaults} next={next} />
+            </DisclosureRow>
+            <DisclosureRow title="Notifications">
+              <NotificationSettings initial={notificationPrefs} userEmail={user.primaryEmail} />
+            </DisclosureRow>
+            <li className="px-4 py-1">
+              <TapFeedbackSwitch />
+            </li>
+          </ListGroup>
+          <InstallAppPrompt variant="card" />
+        </Section>
 
-        <section className="mt-8">
-          <h2 className="text-lg font-semibold text-ink">{profile ? "Delivery address" : "Where should we deliver?"}</h2>
-          {!profile && <p className="mt-1 text-sm text-muted">Add your address once to order and subscribe.</p>}
-          <div className="mt-4">
-            <ProfileForm defaults={defaults} next={next} />
-          </div>
-        </section>
+        <Section title="More">
+          <ListGroup label="More">
+            <ListRow href="/app/tickets" title="Help and support" icon={LifeBuoy} />
+            <ListRow href="/privacy" title="Privacy" icon={Shield} />
+            <ListRow href="/merchant-panel/sign-in" title="For businesses" sub="Sign in to the merchant panel" icon={Store} />
+          </ListGroup>
+        </Section>
 
-        <section className="mt-8">
-          <h2 className="text-lg font-semibold text-ink">Notifications</h2>
-          <p className="mt-1 text-sm text-muted">Manage email and device notifications for your home.</p>
-          <div className="mt-4">
-            <NotificationSettings initial={notificationPrefs} userEmail={user.primaryEmail} />
-          </div>
-        </section>
-
-        <section className="mt-10 divide-y divide-black/5 border-y border-black/5">
-          <Link href="/app/orders" className="flex min-h-12 items-center justify-between gap-3 py-4 text-[15px] text-ink transition-colors hover:text-accent">Order history <ChevronRight className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" /></Link>
-          <Link href="/app/plans" className="flex min-h-12 items-center justify-between gap-3 py-4 text-[15px] text-ink transition-colors hover:text-accent">My plans &amp; bills <ChevronRight className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" /></Link>
-          <Link href="/app/tickets" className="flex min-h-12 items-center justify-between gap-3 py-4 text-[15px] text-ink transition-colors hover:text-accent">
-            <span className="min-w-0">
-              <span className="block font-medium">Help and support</span>
-              <span className="block text-xs text-muted">Raise a ticket, dispute an order, or check resolutions</span>
-            </span>
-            <ChevronRight className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
-          </Link>
-          <Link href="/privacy" className="flex min-h-12 items-center justify-between gap-3 py-4 text-[15px] text-ink transition-colors hover:text-accent">Privacy <ChevronRight className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" /></Link>
-        </section>
-
-        <Link href="/merchant-panel/sign-in" className="mt-6 flex items-center gap-3 rounded-2xl border border-black/10 p-4 transition-colors hover:border-ink/25">
-          <Store className="h-6 w-6 text-accent" aria-hidden="true" />
-          <span className="flex-1">
-            <span className="block text-[15px] font-semibold text-ink">Run a local business or teach kids?</span>
-            <span className="block text-sm text-muted">Kitchens, stores, trainers and kids class providers: go to the merchant panel</span>
-          </span>
-          <ChevronRight className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
-        </Link>
-
-        <SignOutButton className="mt-8 h-12 w-full justify-center rounded-xl border border-black/10 text-ink" />
+        <SignOutButton className={actionClass("daily", "secondary", "w-full")} />
       </div>
     </div>
   );

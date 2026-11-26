@@ -4,19 +4,25 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertCircle, Check, CreditCard, MapPin, Minus, Plus, RefreshCw, ShoppingBag, Tag, Trash2, Truck, Wallet, X } from "lucide-react";
+import { Check, ChevronDown, CreditCard, MapPin, Minus, Plus, RefreshCw, ShoppingBag, Trash2, Truck, Wallet, X } from "lucide-react";
 import { cn } from "@/components/ui/cn";
 import { formatINR } from "@/core/money";
 import { INDIAN_STATES, normalizeCouponCode } from "@/core/store";
 import { placeStoreOrder, quoteMyStoreBag, startStoreOrderPayment } from "@/features/store/actions";
 import type { StoreBagQuote, StoreBagQuoteLine, StoreCheckoutPrefill, StorePaymentMode } from "@/features/store/types";
-import { kidsCard, kidsPrimaryButton, kidsSecondaryButton } from "@/features/kids/components/kids-ui";
+import { AppEmptyState } from "@/components/app-ui/empty-state";
+import { SkeletonList } from "@/components/app-ui/skeleton-list";
+import { StickyActionBar } from "@/components/app-ui/sticky-action-bar";
+import { actionClass } from "@/components/app-ui/tone";
 import { ADDRESS_FIELDS, addressErrors, displayPhone, loadSavedAddress, saveAddress, type AddressField, type CheckoutAddress } from "./address-store";
 import { bagActions, useStoreBag, useStoreBagReady, type Bag } from "./bag-store";
 import { StoreProductImage } from "./store-product-card";
 import { useStoreRazorpay } from "./use-store-razorpay";
 
-const PANEL = `${kidsCard} p-4`;
+const PANEL = "rounded-[20px] border border-kids-ink/10 bg-white p-4";
+const kidsSecondaryButton = actionClass("kids", "secondary");
+const SUMMARY =
+  "flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control text-[15px] font-semibold text-kids-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink [&::-webkit-details-marker]:hidden";
 
 const ISSUE_TEXT: Record<NonNullable<StoreBagQuoteLine["issue"]>, string> = {
   unavailable: "No longer sold. Not included in this order.",
@@ -49,26 +55,22 @@ export function BagCheckout(props: CheckoutProps) {
   const ready = useStoreBagReady();
 
   if (!ready) {
-    return (
-      <div className="space-y-3" role="status" aria-busy="true" aria-label="Loading your bag">
-        <div className="h-40 animate-pulse rounded-[20px] bg-kids-ink/[0.06] motion-reduce:animate-none" />
-        <div className="h-24 animate-pulse rounded-[20px] bg-kids-ink/[0.06] motion-reduce:animate-none" />
-      </div>
-    );
+    return <SkeletonList variant="list" count={3} tone="kids" label="Loading your bag" />;
   }
 
   if (!bag) {
     return (
-      <div className={`${kidsCard} flex flex-col items-center px-6 py-10 text-center`}>
-        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-kids-peach/60">
-          <ShoppingBag className="h-7 w-7 text-kids-ink" aria-hidden="true" />
-        </div>
-        <h2 className="mt-4 font-kids text-xl font-semibold">Your bag is empty</h2>
-        <p className="mt-1 max-w-xs text-sm text-kids-ink/65">Add kits, puzzles and art supplies from the RUXs Store, then check out here.</p>
-        <Link href="/app/kids/shop" className={`${kidsPrimaryButton} mt-5`}>
-          Browse the store
-        </Link>
-      </div>
+      <AppEmptyState
+        tone="kids"
+        icon={ShoppingBag}
+        title="Your bag is empty"
+        body="Add kits, puzzles and art supplies from the RUXs Store."
+        action={
+          <Link href="/app/kids/shop" className={actionClass("kids")}>
+            Browse the store
+          </Link>
+        }
+      />
     );
   }
 
@@ -99,6 +101,8 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
   const [mode, setMode] = useState<StorePaymentMode | null>(null);
   const [notes, setNotes] = useState("");
   const [address, setAddress] = useState<CheckoutAddress>(() => startingAddress(prefill));
+  // A complete saved address starts as a one-line summary; a missing or partial one starts open.
+  const [editAddress, setEditAddress] = useState(() => Object.keys(addressErrors(address)).length > 0);
   const [touched, setTouched] = useState<Partial<Record<AddressField, boolean>>>({});
   const [couponInput, setCouponInput] = useState("");
   const [couponCode, setCouponCode] = useState("");
@@ -188,8 +192,10 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
     const firstBad = ADDRESS_FIELDS.find((f) => errors[f]);
     if (firstBad) {
       setTouched(Object.fromEntries(ADDRESS_FIELDS.map((f) => [f, true])));
+      setEditAddress(true);
       toast.error("Check your delivery address");
-      formRef.current?.querySelector<HTMLElement>(`[name="ship-${firstBad}"]`)?.focus();
+      // The form may only now be rendering; focus once it is in the page.
+      setTimeout(() => formRef.current?.querySelector<HTMLElement>(`[name="ship-${firstBad}"]`)?.focus(), 0);
       return;
     }
     const shipTo: CheckoutAddress = {
@@ -257,9 +263,9 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
     const id = `ship-${field}`;
     return (
       <div>
-        <label htmlFor={id} className="text-sm font-semibold">
+        <label htmlFor={id} className="text-[15px] font-semibold">
           {label}
-          {opts.optional && <span className="font-normal text-kids-ink/65"> (optional)</span>}
+          {opts.optional && <span className="font-normal text-kids-ink/75"> (optional)</span>}
         </label>
         <input
           id={id}
@@ -278,12 +284,12 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
           className={cn(INPUT, error ? INPUT_BAD : INPUT_OK, (field === "pincode" || field === "phone") && "tabular-nums")}
         />
         {error ? (
-          <p id={`${id}-error`} role="alert" className="mt-1 text-sm font-medium text-bad">
+          <p id={`${id}-error`} role="alert" className="mt-1 text-[15px] font-medium text-bad">
             {error}
           </p>
         ) : (
           opts.hint && (
-            <p id={`${id}-hint`} className="mt-1 text-xs text-kids-ink/65">
+            <p id={`${id}-hint`} className="mt-1 text-[13px] text-kids-ink/75">
               {opts.hint}
             </p>
           )
@@ -294,21 +300,20 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
   const stateError = fieldError("state");
 
   return (
-    <div className="space-y-4 pb-36">
+    <div className="space-y-4 pb-32">
       <section className={PANEL} aria-labelledby="bag-items">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 id="bag-items" className="font-kids text-lg font-semibold">
+          <h2 id="bag-items" className="font-kids text-[17px] font-semibold">
             In your bag
           </h2>
           {checking && (
-            <span className="text-xs text-kids-ink/60" role="status">
+            <span className="text-[13px] text-kids-ink/75" role="status">
               Checking prices…
             </span>
           )}
         </div>
         {quote?.changed && (
-          <p className="mt-2 flex items-start gap-2 rounded-[12px] bg-kids-sunny/40 px-3 py-2 text-sm text-kids-ink" role="status">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+          <p className="mt-2 text-[15px] font-medium text-warn" role="status">
             Your bag was updated to match current prices and stock.
           </p>
         )}
@@ -325,31 +330,31 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
                   <span className="sr-only">{item.name}</span>
                 </Link>
                 <div className="min-w-0 flex-1">
-                  <p className={cn("line-clamp-2 text-sm font-semibold leading-snug", excluded && "text-kids-ink/55")}>{item.name}</p>
-                  <p className="mt-0.5 text-xs tabular-nums text-kids-ink/65">{formatINR(price)} each</p>
+                  <p className={cn("line-clamp-2 text-[15px] font-semibold leading-snug", excluded && "text-kids-ink/75")}>{item.name}</p>
+                  <p className="mt-0.5 text-[13px] tabular-nums text-kids-ink/75">{formatINR(price)} each</p>
                   {line?.issue && (
-                    <p className={cn("mt-1 text-xs font-medium", excluded ? "text-bad" : "text-warn")}>{ISSUE_TEXT[line.issue]}</p>
+                    <p className={cn("mt-1 text-[13px] font-medium", excluded ? "text-bad" : "text-warn")}>{ISSUE_TEXT[line.issue]}</p>
                   )}
                   <div className="mt-2 flex items-center gap-2">
                     {excluded ? (
                       <button
                         type="button"
                         onClick={() => bagActions.remove(item.productId)}
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-2 text-sm font-semibold text-bad hover:bg-bad/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bad"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-[15px] font-semibold text-bad hover:bg-bad/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bad"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" /> Remove
                       </button>
                     ) : (
-                      <div className="flex h-10 items-center rounded-full border border-kids-ink/20">
+                      <div className="flex h-11 items-center rounded-full border border-kids-ink/20">
                         <button
                           type="button"
                           aria-label={item.qty === 1 ? `Remove ${item.name}` : `Remove one ${item.name}`}
                           onClick={() => bagActions.setQty(item.productId, item.qty - 1)}
-                          className="flex h-full w-10 items-center justify-center rounded-full hover:bg-kids-ink/5 focus-visible:outline-2 focus-visible:outline-kids-ink"
+                          className="flex h-full w-11 items-center justify-center rounded-full hover:bg-kids-ink/5 focus-visible:outline-2 focus-visible:outline-kids-ink"
                         >
                           {item.qty === 1 ? <Trash2 className="h-4 w-4" aria-hidden="true" /> : <Minus className="h-4 w-4" aria-hidden="true" />}
                         </button>
-                        <span className="w-6 text-center text-sm font-bold tabular-nums" aria-live="polite">
+                        <span className="w-6 text-center text-[15px] font-bold tabular-nums" aria-live="polite">
                           {item.qty}
                         </span>
                         <button
@@ -357,7 +362,7 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
                           aria-label={`Add one ${item.name}`}
                           disabled={item.qty >= max}
                           onClick={() => bagActions.setQty(item.productId, item.qty + 1)}
-                          className="flex h-full w-10 items-center justify-center rounded-full hover:bg-kids-ink/5 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-kids-ink"
+                          className="flex h-full w-11 items-center justify-center rounded-full hover:bg-kids-ink/5 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-kids-ink"
                         >
                           <Plus className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -365,30 +370,21 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
                     )}
                   </div>
                 </div>
-                <p className={cn("shrink-0 text-sm font-bold tabular-nums", excluded && "text-kids-ink/40 line-through")}>
+                <p className={cn("shrink-0 text-[15px] font-bold tabular-nums", excluded && "text-kids-ink/75 line-through")}>
                   {formatINR(price * item.qty)}
                 </p>
               </li>
             );
           })}
         </ul>
-        <label className="mt-2 block">
-          <span className="text-sm font-semibold">Note for delivery (optional)</span>
-          <input
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            maxLength={300}
-            placeholder="Gate number, best time to call…"
-            className="mt-1 h-12 w-full rounded-[12px] border border-kids-ink/15 bg-white px-3.5 text-base text-kids-ink placeholder:text-kids-ink/50 focus:outline-none focus-visible:border-kids-ink focus-visible:ring-2 focus-visible:ring-kids-ink/20"
-          />
-        </label>
       </section>
 
       <section className={PANEL} aria-labelledby="bag-delivery">
-        <h2 id="bag-delivery" className="flex items-center gap-2 font-semibold">
-          <MapPin className="h-5 w-5 text-kids-ink/60" aria-hidden="true" /> Delivery address
+        <h2 id="bag-delivery" className="font-kids text-[17px] font-semibold">
+          Delivery address
         </h2>
-        <div ref={formRef} className="mt-3 space-y-3">
+        {editAddress ? (
+          <div ref={formRef} className="mt-3 space-y-3">
           {textField("name", "Receiver's name", { autoComplete: "name", maxLength: 80 })}
           {textField("phone", "Mobile number", { autoComplete: "tel-national", inputMode: "tel", maxLength: 16, hint: "10 digits. We call only about this delivery." })}
           {textField("line1", "House or flat, street", { autoComplete: "address-line1", maxLength: 120 })}
@@ -399,7 +395,7 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
             {textField("city", "City", { autoComplete: "address-level2", maxLength: 60 })}
           </div>
           <div>
-            <label htmlFor="ship-state" className="text-sm font-semibold">
+            <label htmlFor="ship-state" className="text-[15px] font-semibold">
               State or union territory
             </label>
             <select
@@ -415,7 +411,7 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
                 setTouched((t) => ({ ...t, state: true }));
               }}
               onBlur={() => setTouched((t) => ({ ...t, state: true }))}
-              className={cn(INPUT, "pr-8", stateError ? INPUT_BAD : INPUT_OK, !address.state && "text-kids-ink/65")}
+              className={cn(INPUT, "pr-8", stateError ? INPUT_BAD : INPUT_OK, !address.state && "text-kids-ink/75")}
             >
               <option value="">Choose a state</option>
               {INDIAN_STATES.map((st) => (
@@ -425,49 +421,74 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
               ))}
             </select>
             {stateError && (
-              <p id="ship-state-error" role="alert" className="mt-1 text-sm font-medium text-bad">
+              <p id="ship-state-error" role="alert" className="mt-1 text-[15px] font-medium text-bad">
                 {stateError}
               </p>
             )}
           </div>
         </div>
 
-        <div className="mt-4 border-t border-kids-ink/10 pt-3" role="status">
-          {geofence && delivery && !delivery.serviceable && delivery.message ? (
-            <p className="flex items-start gap-2 rounded-[12px] bg-kids-peach/50 px-3 py-2 text-sm font-medium text-kids-ink">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-bad" aria-hidden="true" />
-              <span>
-                {delivery.message}
-                <span className="block font-normal text-kids-ink/75">
-                  {hasProfile ? "Your saved RUXs location is outside our delivery area, so we cannot take this order yet. " : ""}
-                  <Link href="/app/account?next=/app/kids/shop/bag" className="font-semibold text-accent underline underline-offset-2">
-                    {hasProfile ? "Change saved location" : "Add your location"}
-                  </Link>
-                </span>
+        ) : (
+          <div className="mt-2 flex items-start gap-3">
+            <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-kids-ink/75" aria-hidden="true" />
+            <p className="min-w-0 flex-1 break-words text-[15px] leading-snug">
+              <span className="block font-semibold">{address.name}</span>
+              <span className="block text-kids-ink/75">
+                {[address.line1, address.line2, address.city, address.pincode].filter(Boolean).join(", ")}
               </span>
             </p>
+            <button
+              type="button"
+              onClick={() => setEditAddress(true)}
+              aria-label="Change delivery address"
+              className="inline-flex min-h-11 shrink-0 items-center rounded-full px-2 text-[15px] font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink"
+            >
+              Change
+            </button>
+          </div>
+        )}
+        <details className="mt-3">
+          <summary className={SUMMARY}>
+            Add a delivery note
+            <ChevronDown className="h-4 w-4 text-kids-ink/40" aria-hidden="true" />
+          </summary>
+          <label htmlFor="bag-notes" className="sr-only">
+            Note for delivery (optional)
+          </label>
+          <input
+            id="bag-notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            maxLength={300}
+            placeholder="Gate number, best time to call…"
+            className={cn(INPUT, INPUT_OK)}
+          />
+        </details>
+        <div className="mt-4 border-t border-kids-ink/10 pt-3" role="status">
+          {geofence && delivery && !delivery.serviceable && delivery.message ? (
+            <p className="text-[15px] font-medium text-bad">
+              {delivery.message}{" "}
+              <Link href="/app/account?next=/app/kids/shop/bag" className="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2">
+                {hasProfile ? "Change saved location" : "Add your location"}
+              </Link>
+            </p>
           ) : shipping?.resolved && fresh ? (
-            <div className="flex items-start gap-2 text-sm">
+            <div className="flex items-start gap-2 text-[15px]">
               <Truck className="mt-0.5 h-4 w-4 shrink-0 text-good" aria-hidden="true" />
               <div className="min-w-0">
                 <p className="font-semibold">
                   {shipping.etaMaxDays <= 0 ? "Arrives the day it is sent" : `Arrives in ${shipping.etaLabel}`}
-                  <span className="font-normal text-kids-ink/70"> to {shipping.pincode}</span>
+                  <span className="font-normal text-kids-ink/75"> to {shipping.pincode}</span>
                 </p>
-                <p className="text-kids-ink/70">
+                <p className="text-[13px] text-kids-ink/75">
                   {quote && quote.deliveryFeePaise === 0 ? "Free delivery" : `Delivery ${formatINR(quote?.deliveryFeePaise ?? shipping.feePaise)}`}
                   {" · "}
                   {quote?.paymentModes.includes("cod") ? "Pay on delivery available" : "Online payment only"}
                 </p>
-                {quote && quote.settings.dispatchDays > 0 && (
-                  <p className="text-kids-ink/70">
-                    Shipped by RUXs within {quote.settings.dispatchDays} {quote.settings.dispatchDays === 1 ? "day" : "days"} of your order.
-                  </p>
-                )}
               </div>
             </div>
           ) : (
-            <p className="flex items-start gap-2 text-sm text-kids-ink/70">
+            <p className="flex items-start gap-2 text-[15px] text-kids-ink/75">
               <Truck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               {pin && checking ? "Checking delivery to your PIN code…" : "Enter your PIN code to see the delivery time and charge."}
             </p>
@@ -476,22 +497,24 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
       </section>
 
       <section className={PANEL} aria-labelledby="bag-coupon">
-        <h2 id="bag-coupon" className="flex items-center gap-2 font-semibold">
-          <Tag className="h-4 w-4 text-kids-ink/60" aria-hidden="true" /> Coupon
-        </h2>
+        <details className="group" open={couponCode ? true : undefined}>
+          <summary id="bag-coupon" className={cn(SUMMARY, "-my-1")}>
+            <span className="flex-1">{coupon?.applied && coupon.code === couponCode ? `Coupon ${coupon.code} applied` : "Have a coupon?"}</span>
+            <ChevronDown className="h-5 w-5 text-kids-ink/40 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+          </summary>
         {couponCode && coupon?.applied && coupon.code === couponCode ? (
-          <div className="mt-3 flex items-center gap-3 rounded-[12px] bg-kids-mint/50 px-3 py-2.5" role="status">
+          <div className="mt-3 flex items-center gap-3" role="status">
             <Check className="h-4 w-4 shrink-0 text-good" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold">
+              <p className="text-[15px] font-semibold">
                 <span className="tabular-nums">{coupon.code}</span> applied. You save {formatINR(coupon.discountPaise)}.
               </p>
-              {coupon.description && <p className="text-xs text-kids-ink/75">{coupon.description}</p>}
+              {coupon.description && <p className="text-[13px] text-kids-ink/75">{coupon.description}</p>}
             </div>
             <button
               type="button"
               onClick={removeCoupon}
-              className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full px-2 text-sm font-semibold text-kids-ink hover:bg-kids-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2 text-[15px] font-semibold text-kids-ink hover:bg-kids-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink"
             >
               <X className="h-4 w-4" aria-hidden="true" /> Remove
             </button>
@@ -521,14 +544,14 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
                 aria-invalid={couponCode && coupon && !coupon.applied ? true : undefined}
                 className={cn(INPUT, "mt-0 min-w-0 flex-1 tabular-nums", couponCode && coupon && !coupon.applied ? INPUT_BAD : INPUT_OK)}
               />
-              <button type="submit" disabled={!couponInput.trim() || (!!couponCode && checking)} className={`${kidsSecondaryButton} min-h-12 shrink-0 disabled:opacity-50`}>
+              <button type="submit" disabled={!couponInput.trim() || (!!couponCode && checking)} className={cn(kidsSecondaryButton, "shrink-0")}>
                 Apply
               </button>
             </div>
             {couponCode && (
-              <div id="bag-coupon-note" className="mt-2 flex items-start justify-between gap-3 text-sm">
+              <div id="bag-coupon-note" className="mt-2 flex items-start justify-between gap-3 text-[15px]">
                 {!coupon || coupon.code !== couponCode || checking ? (
-                  <p className="text-kids-ink/70" role="status">
+                  <p className="text-kids-ink/75" role="status">
                     Checking {couponCode}…
                   </p>
                 ) : (
@@ -539,7 +562,7 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
                 <button
                   type="button"
                   onClick={removeCoupon}
-                  className="shrink-0 rounded font-semibold text-kids-ink/75 underline underline-offset-2 hover:text-kids-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink"
+                  className="inline-flex min-h-11 shrink-0 items-center rounded font-semibold text-kids-ink/75 underline underline-offset-2 hover:text-kids-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink"
                 >
                   Clear
                 </button>
@@ -547,14 +570,15 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
             )}
           </form>
         )}
+        </details>
       </section>
 
       <section className={PANEL} aria-labelledby="bag-payment">
-        <h2 id="bag-payment" className="font-semibold">
+        <h2 id="bag-payment" className="font-kids text-[17px] font-semibold">
           Payment
         </h2>
         {quote && modes.length === 0 ? (
-          <p className="mt-2 text-sm text-kids-ink/70">No payment option is available for this order right now.</p>
+          <p className="mt-2 text-[15px] text-kids-ink/75">No payment option is available for this order right now.</p>
         ) : (
           <div className="mt-3 space-y-2" role="radiogroup" aria-labelledby="bag-payment">
             {(quote ? modes : (["online", "cod"] as StorePaymentMode[])).map((m) => {
@@ -570,12 +594,10 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
                   )}
                 >
                   <input type="radio" name="store-payment" className="sr-only" checked={checked} disabled={!quote} onChange={() => setMode(m)} />
-                  <Icon className="h-5 w-5 text-kids-ink/60" aria-hidden="true" />
+                  <Icon className="h-5 w-5 text-kids-ink/75" aria-hidden="true" />
                   <span className="flex-1">
-                    <span className="block text-sm font-semibold">{m === "online" ? "Pay online" : "Pay on delivery"}</span>
-                    <span className="block text-xs text-kids-ink/65">
-                      {m === "online" ? "UPI, cards, netbanking · secured by Razorpay" : "Cash or UPI when the order arrives"}
-                    </span>
+                    <span className="block text-[15px] font-semibold">{m === "online" ? "Pay online" : "Pay on delivery"}</span>
+                    <span className="block text-[13px] text-kids-ink/75">{m === "online" ? "UPI, cards, netbanking" : "Cash or UPI when it arrives"}</span>
                   </span>
                   <span className={cn("h-5 w-5 rounded-full border-2", checked ? "border-[6px] border-kids-ink" : "border-kids-ink/30")} aria-hidden="true" />
                 </label>
@@ -584,7 +606,7 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
           </div>
         )}
         {quote && quote.settings.codEnabled && !quote.paymentModes.includes("cod") && (
-          <p className="mt-2 text-xs text-kids-ink/65">
+          <p className="mt-2 text-[13px] text-kids-ink/75">
             {shipping?.resolved && !shipping.codAllowed
               ? "Pay on delivery is not available for this PIN code."
               : quote.settings.codMaxPaise != null
@@ -595,12 +617,12 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
       </section>
 
       <section className={PANEL} aria-labelledby="bag-bill">
-        <h2 id="bag-bill" className="font-semibold">
+        <h2 id="bag-bill" className="font-kids text-[17px] font-semibold">
           Bill details
         </h2>
         {quoteState.status === "error" ? (
           <div className="mt-3 space-y-3" role="alert">
-            <p className="text-sm text-bad">{quoteState.error}</p>
+            <p className="text-[15px] text-bad">{quoteState.error}</p>
             <button type="button" onClick={() => setRetry((n) => n + 1)} className={kidsSecondaryButton}>
               <RefreshCw className="h-4 w-4" aria-hidden="true" /> Try again
             </button>
@@ -611,9 +633,9 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
             <div className="h-4 w-2/3 animate-pulse rounded bg-kids-ink/[0.06] motion-reduce:animate-none" />
           </div>
         ) : (
-          <dl className={cn("mt-3 space-y-1.5 text-sm transition-opacity", checking && "opacity-60")}>
+          <dl className={cn("mt-3 space-y-1.5 text-[15px] transition-opacity", checking && "opacity-60")}>
             <div className="flex justify-between gap-3">
-              <dt className="text-kids-ink/70">Items ({quote.itemCount})</dt>
+              <dt className="text-kids-ink/75">Items ({quote.itemCount})</dt>
               <dd className="tabular-nums">{formatINR(quote.subtotalPaise)}</dd>
             </div>
             {quote.discountPaise > 0 && (
@@ -623,24 +645,23 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
               </div>
             )}
             <div className="flex justify-between gap-3">
-              <dt className="text-kids-ink/70">Delivery{shipping?.resolved ? "" : " (before PIN code)"}</dt>
+              <dt className="text-kids-ink/75">Delivery{shipping?.resolved ? "" : " (before PIN code)"}</dt>
               <dd className="tabular-nums">{quote.deliveryFeePaise === 0 ? "Free" : formatINR(quote.deliveryFeePaise)}</dd>
             </div>
             {quote.freeDeliveryGapPaise != null && quote.freeDeliveryGapPaise > 0 && (
-              <p className="text-xs text-kids-ink/65">Add {formatINR(quote.freeDeliveryGapPaise)} more for free delivery.</p>
+              <p className="text-[13px] text-kids-ink/75">Add {formatINR(quote.freeDeliveryGapPaise)} more for free delivery.</p>
             )}
-            <div className="flex justify-between gap-3 border-t border-kids-ink/10 pt-2 text-base font-bold">
+            <div className="flex justify-between gap-3 border-t border-kids-ink/10 pt-2 text-[17px] font-bold">
               <dt>Total</dt>
               <dd className="tabular-nums">{formatINR(quote.totalPaise)}</dd>
             </div>
-            <p className="text-xs text-kids-ink/65">Prices include GST.</p>
+            <p className="text-[13px] text-kids-ink/75">Prices include GST.</p>
           </dl>
         )}
         {otherBlockers.length > 0 && (
           <ul className="mt-3 space-y-1" role="status">
             {otherBlockers.map((b) => (
-              <li key={b} className="flex items-start gap-2 rounded-[12px] bg-kids-peach/50 px-3 py-2 text-sm font-medium">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-bad" aria-hidden="true" />
+              <li key={b} className="text-[15px] font-medium text-bad">
                 {b}
               </li>
             ))}
@@ -648,23 +669,23 @@ function Checkout({ bag, prefill, onlineEnabled }: CheckoutProps & { bag: Bag })
         )}
       </section>
 
-      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md border-t border-kids-ink/10 bg-kids-cream px-4 py-3">
+      <StickyActionBar tone="kids">
         <button
           type="button"
           disabled={!canPlace || busy}
           aria-busy={busy}
           onClick={submit}
-          className="flex min-h-14 w-full items-center justify-between rounded-full bg-kids-ink px-6 text-white shadow-xs transition hover:bg-kids-ink/90 active:scale-[0.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink"
+          className={actionClass("kids", "primary", "w-full justify-between")}
         >
           <span className="text-left leading-tight">
             <span className="block text-[15px] font-bold tabular-nums">{quote ? formatINR(quote.totalPaise) : "…"}</span>
-            <span className="block text-xs opacity-80">Total</span>
+            <span className="block text-[13px] font-normal opacity-80">Total</span>
           </span>
-          <span className="text-[15px] font-bold">
+          <span>
             {busy ? "Placing order…" : checking ? "Checking…" : selected === "online" && quote && quote.totalPaise > 0 ? "Pay and place order" : "Place order"}
           </span>
         </button>
-      </div>
+      </StickyActionBar>
     </div>
   );
 }

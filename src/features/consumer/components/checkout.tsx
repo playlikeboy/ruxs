@@ -14,10 +14,14 @@ import { cartActions, cartSubtotal, useCart, useCartReady } from "./cart-store";
 import { PriceBreakupList } from "./price-breakup";
 import { priceBreakup, type PricingRules } from "@/core/pricing";
 import { VegMark } from "./veg-mark";
+import { AppEmptyState } from "@/components/app-ui/empty-state";
+import { SkeletonList } from "@/components/app-ui/skeleton-list";
+import { StickyActionBar } from "@/components/app-ui/sticky-action-bar";
+import { actionClass } from "@/components/app-ui/tone";
 
 const NO_RULES: PricingRules = { gstBps: 0, pricesIncludeGst: true, discountBps: 0, commissionBps: 0 };
 /** One elevation per panel: a hairline border, no extra shadow. */
-const PANEL = "rounded-2xl border border-line bg-surface p-4";
+const PANEL = "rounded-card border border-line bg-surface p-4";
 
 const SLOTS = ["asap", "morning", "lunch", "evening", "dinner"] as const;
 
@@ -37,25 +41,25 @@ export function Checkout({ address, name, onlineEnabled }: { address: string | n
   // full cart never flashes the empty state first.
   if (!ready) {
     return (
-      <div className="space-y-4 px-4 pt-2" aria-busy="true" aria-label="Loading your cart">
-        <div className="h-40 animate-pulse rounded-2xl bg-line/60" />
-        <div className="h-28 animate-pulse rounded-2xl bg-line/60" />
+      <div className="px-4 pt-2">
+        <SkeletonList variant="list" count={3} label="Loading your cart" />
       </div>
     );
   }
 
   if (!cart) {
     return (
-      <div className="flex flex-col items-center px-6 pt-24 text-center">
-        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-peach">
-          <ShoppingBag className="h-9 w-9 text-accent" aria-hidden="true" />
-        </div>
-        <h2 className="mt-5 text-xl font-semibold text-ink">Your cart is empty</h2>
-        <p className="mt-1.5 max-w-xs text-sm text-muted">Browse kids classes, meals, water and local stores near you, then add what you need.</p>
-        <Link href="/app" className="mt-6 inline-flex h-12 items-center rounded-xl bg-accent px-6 font-semibold text-white hover:bg-accent/90">
-          Explore stores
-        </Link>
-      </div>
+      <AppEmptyState
+        className="pt-16"
+        icon={ShoppingBag}
+        title="Your cart is empty"
+        body="Add meals, water or anything else from a nearby store."
+        action={
+          <Link href="/app" className={actionClass("daily", "primary")}>
+            Explore stores
+          </Link>
+        }
+      />
     );
   }
 
@@ -101,29 +105,42 @@ export function Checkout({ address, name, onlineEnabled }: { address: string | n
   }
 
   return (
-    <div className="space-y-4 px-4 pb-44 pt-2">
+    <div className="space-y-4 px-4 pb-44">
       <section className={PANEL}>
-        <Link href={`/app/store/${cart.vendorSlug}`} className="text-[15px] font-semibold text-ink">
+        <Link
+          href={`/app/store/${cart.vendorSlug}`}
+          className="inline-flex min-h-11 items-center rounded-control text-[15px] font-semibold text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
           {cart.vendorName}
         </Link>
-        <ul className="mt-3 divide-y divide-line">
+        <ul className="mt-1 divide-y divide-line">
           {cart.items.map((item) => (
             <li key={item.productId} className="flex items-center gap-3 py-3">
               <VegMark isVeg={item.isVeg} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-ink">{item.name}</p>
-                <p className="text-xs text-muted tabular-nums">{formatINR(item.unitPricePaise)}</p>
+                <p className="truncate text-[15px] font-medium text-ink">{item.name}</p>
+                <p className="text-[13px] font-semibold text-ink tabular-nums">{formatINR(item.unitPricePaise * item.qty)}</p>
               </div>
-              <div className="flex h-8 items-center rounded-lg border border-accent/30 text-accent">
-                <button type="button" aria-label={`Remove one ${item.name}`} className="flex h-full w-8 items-center justify-center" onClick={() => cartActions.setQty(item.productId, item.qty - 1)}>
-                  <Minus className="h-3.5 w-3.5" strokeWidth={2.5} />
+              <div className="flex h-11 shrink-0 items-center rounded-control border border-accent/30 text-accent">
+                <button
+                  type="button"
+                  aria-label={`Remove one ${item.name}`}
+                  className="flex h-full w-10 items-center justify-center rounded-l-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                  onClick={() => cartActions.setQty(item.productId, item.qty - 1)}
+                >
+                  <Minus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
                 </button>
-                <span className="w-5 text-center text-sm font-bold tabular-nums" aria-live="polite">{item.qty}</span>
-                <button type="button" aria-label={`Add one ${item.name}`} className="flex h-full w-8 items-center justify-center disabled:opacity-40" disabled={item.qty >= 20} onClick={() => cartActions.setQty(item.productId, item.qty + 1)}>
-                  <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
+                <span className="w-6 text-center text-[15px] font-bold tabular-nums" aria-live="polite">{item.qty}</span>
+                <button
+                  type="button"
+                  aria-label={`Add one ${item.name}`}
+                  className="flex h-full w-10 items-center justify-center rounded-r-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
+                  disabled={item.qty >= 20}
+                  onClick={() => cartActions.setQty(item.productId, item.qty + 1)}
+                >
+                  <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
                 </button>
               </div>
-              <p className="w-16 text-right text-sm font-semibold text-ink tabular-nums">{formatINR(item.unitPricePaise * item.qty)}</p>
             </li>
           ))}
         </ul>
@@ -133,8 +150,8 @@ export function Checkout({ address, name, onlineEnabled }: { address: string | n
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             maxLength={300}
-            placeholder="Add a note for the store (less spicy, ring bell…)"
-            className="h-11 w-full rounded-xl bg-app-canvas px-3.5 text-sm text-ink placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            placeholder="Note for the store (optional)"
+            className="h-12 w-full rounded-control bg-app-canvas px-3.5 text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           />
         </label>
       </section>
@@ -148,7 +165,10 @@ export function Checkout({ address, name, onlineEnabled }: { address: string | n
               type="button"
               onClick={() => setDeliverOn(d)}
               aria-pressed={deliverOn === d}
-              className={"h-11 rounded-xl border text-sm font-semibold capitalize transition " + (deliverOn === d ? "border-ink bg-ink text-white" : "border-line bg-surface text-ink hover:border-ink/30")}
+              className={
+                "h-11 rounded-control border text-[15px] font-semibold capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
+                (deliverOn === d ? "border-ink bg-ink text-white" : "border-line bg-surface text-ink hover:border-ink/30")
+              }
             >
               {d}
             </button>
@@ -161,7 +181,10 @@ export function Checkout({ address, name, onlineEnabled }: { address: string | n
               type="button"
               onClick={() => setSlot(s)}
               aria-pressed={slot === s}
-              className={"h-9 shrink-0 rounded-full border px-3.5 text-[13px] font-medium transition " + (slot === s ? "border-accent bg-peach text-accent" : "border-line text-muted hover:border-ink/30")}
+              className={
+                "min-h-11 shrink-0 rounded-full border px-4 text-[15px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
+                (slot === s ? "border-ink bg-ink text-white" : "border-line text-ink hover:border-ink/30")
+              }
             >
               {SLOT_LABEL[s]}
             </button>
@@ -175,10 +198,13 @@ export function Checkout({ address, name, onlineEnabled }: { address: string | n
             <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
             <div>
               <h2 className="text-[15px] font-semibold text-ink">{name ? `Deliver to ${name}` : "Deliver to"}</h2>
-              <p className="mt-0.5 text-sm text-muted">{address ?? "No address saved yet"}</p>
+              <p className="mt-0.5 text-[15px] text-muted">{address ?? "No address saved yet"}</p>
             </div>
           </div>
-          <Link href="/app/account?next=/app/cart" className="shrink-0 text-sm font-semibold text-accent">
+          <Link
+            href="/app/account?next=/app/cart"
+            className="-my-2 inline-flex min-h-11 shrink-0 items-center rounded-control px-1 text-[15px] font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
             {address ? "Change" : "Add"}
           </Link>
         </div>
@@ -189,17 +215,17 @@ export function Checkout({ address, name, onlineEnabled }: { address: string | n
         <div className="mt-3 space-y-2" role="radiogroup" aria-labelledby="checkout-payment">
           {[
             ...(onlineEnabled
-              ? [{ id: "online" as const, title: "Pay online", text: "UPI, cards, netbanking · secured by Razorpay", Icon: CreditCard }]
+              ? [{ id: "online" as const, title: "Pay online", text: "UPI, cards or netbanking", Icon: CreditCard }]
               : []),
-            { id: "cod" as const, title: "Pay on delivery", text: "Cash or UPI to the delivery person", Icon: Wallet },
+            { id: "cod" as const, title: "Pay on delivery", text: "Cash or UPI when it arrives", Icon: Wallet },
             { id: "monthly_bill" as const, title: "Add to monthly bill", text: "Settle with your plan bill on the 1st", Icon: ReceiptIndianRupee },
           ].map(({ id, title, text, Icon }) => (
-            <label key={id} className={"flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent " + (paymentMode === id ? "border-ink" : "border-line hover:border-ink/30")}>
+            <label key={id} className={"flex min-h-14 cursor-pointer items-center gap-3 rounded-control border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent " + (paymentMode === id ? "border-ink" : "border-line hover:border-ink/30")}>
               <input type="radio" name="payment" className="sr-only" checked={paymentMode === id} onChange={() => setPaymentMode(id)} />
               <Icon className="h-5 w-5 text-muted" aria-hidden="true" />
               <span className="flex-1">
-                <span className="block text-sm font-semibold text-ink">{title}</span>
-                <span className="block text-xs text-muted">{text}</span>
+                <span className="block text-[15px] font-semibold text-ink">{title}</span>
+                <span className="block text-[13px] text-muted">{text}</span>
               </span>
               <span className={"h-5 w-5 rounded-full border-2 " + (paymentMode === id ? "border-[6px] border-ink" : "border-muted/50")} aria-hidden="true" />
             </label>
@@ -213,33 +239,33 @@ export function Checkout({ address, name, onlineEnabled }: { address: string | n
           <PriceBreakupList breakup={bill} gstBps={rules.gstBps} gstIncluded={rules.pricesIncludeGst} discountBps={rules.discountBps} showFee={paymentMode === "online"} />
         </div>
         {belowMin && (
-          <p className="mt-3 rounded-lg bg-butter px-3 py-2 text-xs font-medium text-warn">
+          <p className="mt-3 text-[13px] font-medium text-warn tabular-nums">
             Minimum order is {formatINR(cart.minOrderPaise)}. Add {formatINR(cart.minOrderPaise - subtotal)} more.
           </p>
         )}
       </section>
 
-      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md border-t border-line bg-surface px-4 py-3">
+      <StickyActionBar>
+        <p className="min-w-0 leading-tight">
+          <span className="block text-[17px] font-bold text-ink tabular-nums">{formatINR(total)}</span>
+          <span className="block text-[13px] text-muted">Total</span>
+        </p>
         {address ? (
           <button
             type="button"
             disabled={pending || paying || belowMin}
             onClick={submit}
             aria-busy={pending || paying}
-            className="flex h-14 w-full items-center justify-between rounded-2xl bg-accent px-5 text-white shadow-[0_2px_5px_rgba(189,75,42,0.14)] transition hover:bg-accent/90 active:scale-[0.98] disabled:opacity-60"
+            className={actionClass("daily", "primary", "ml-auto min-w-0 flex-1")}
           >
-            <span className="text-left leading-tight">
-              <span className="block text-[15px] font-bold tabular-nums">{formatINR(total)}</span>
-              <span className="block text-xs opacity-90">Total</span>
-            </span>
-            <span className="text-[15px] font-bold">{pending || paying ? "Placing order…" : paymentMode === "online" ? "Pay & place order" : "Place order"}</span>
+            {pending || paying ? "Placing order…" : paymentMode === "online" ? "Pay & place order" : "Place order"}
           </button>
         ) : (
-          <Link href="/app/account?next=/app/cart" className="flex h-14 w-full items-center justify-center rounded-2xl bg-ink text-[15px] font-bold text-white">
-            Add delivery address to continue
+          <Link href="/app/account?next=/app/cart" className={actionClass("daily", "primary", "ml-auto min-w-0 flex-1")}>
+            Add address
           </Link>
         )}
-      </div>
+      </StickyActionBar>
     </div>
   );
 }

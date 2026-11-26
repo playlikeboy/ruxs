@@ -5,18 +5,22 @@ import { useRouter } from "next/navigation";
 import { PenLine, Star } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/components/ui/cn";
+import { Pill, type PillTone } from "@/components/app-ui/pill";
 import { submitStoreReview } from "@/features/store/actions";
 import type { MyStoreProductState, StoreReviewStatus } from "@/features/store/types";
-import { kidsPrimaryButton, kidsSecondaryButton } from "@/features/kids/components/kids-ui";
+import { actionClass } from "@/components/app-ui/tone";
 import { StoreStars } from "./store-rating";
 
 const RATING_WORDS = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
 
-const STATUS: Record<StoreReviewStatus, { label: string; tone: string; text: string }> = {
-  pending: { label: "Waiting for approval", tone: "bg-kids-sunny/60 text-warn", text: "RUXs checks each review before it shows here." },
-  published: { label: "Published", tone: "bg-kids-mint/70 text-good", text: "Your review is shown on this page." },
-  hidden: { label: "Not shown", tone: "bg-kids-ink/[0.06] text-kids-ink/75", text: "This review is not shown on the page. You can edit and send it again." },
+const STATUS: Record<StoreReviewStatus, { label: string; tone: PillTone; text: string }> = {
+  pending: { label: "Waiting for approval", tone: "warn", text: "RUXs checks each review before it shows here." },
+  published: { label: "Published", tone: "good", text: "Your review is shown on this page." },
+  hidden: { label: "Not shown", tone: "neutral", text: "Not shown on the page. You can edit and send it again." },
 };
+
+const kidsPrimaryButton = actionClass("kids", "primary");
+const kidsSecondaryButton = actionClass("kids", "secondary");
 
 const FIELD =
   "mt-1 w-full rounded-[12px] border border-kids-ink/20 bg-white px-3.5 text-base text-kids-ink placeholder:text-kids-ink/55 focus:outline-none focus-visible:border-kids-ink focus-visible:ring-2 focus-visible:ring-kids-ink/20";
@@ -64,18 +68,18 @@ export function ReviewForm({ productId, canReview, myReview }: { productId: stri
     if (myReview) {
       const s = STATUS[myReview.status];
       return (
-        <div className="rounded-[12px] bg-kids-cream p-3">
+        <div className="rounded-[20px] border border-kids-ink/10 bg-white p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold">Your review</p>
-            <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold", s.tone)}>{s.label}</span>
+            <p className="text-[15px] font-semibold">Your review</p>
+            <Pill tone={s.tone}>{s.label}</Pill>
           </div>
           <p className="mt-1.5 flex items-center gap-2">
             <StoreStars value={myReview.rating} />
             <span className="sr-only">{myReview.rating} out of 5</span>
-            {myReview.title && <span className="min-w-0 truncate text-sm font-semibold">{myReview.title}</span>}
+            {myReview.title && <span className="min-w-0 truncate text-[15px] font-semibold">{myReview.title}</span>}
           </p>
-          {myReview.body && <p className="mt-1 whitespace-pre-line text-sm text-kids-ink/80">{myReview.body}</p>}
-          <p className="mt-2 text-xs text-kids-ink/70">{s.text}</p>
+          {myReview.body && <p className="mt-1 whitespace-pre-line text-[15px] text-kids-ink/80">{myReview.body}</p>}
+          <p className="mt-2 text-[13px] text-kids-ink/75">{s.text}</p>
           <button type="button" onClick={() => setOpen(true)} className={`${kidsSecondaryButton} mt-3`}>
             <PenLine className="h-4 w-4" aria-hidden="true" /> Edit review
           </button>
@@ -90,9 +94,9 @@ export function ReviewForm({ productId, canReview, myReview }: { productId: stri
   }
 
   return (
-    <form onSubmit={submit} className="rounded-[12px] bg-kids-cream p-3" noValidate>
+    <form onSubmit={submit} className="rounded-[20px] border border-kids-ink/10 bg-white p-4" noValidate>
       <fieldset>
-        <legend className="text-sm font-semibold">Your rating</legend>
+        <legend className="text-[15px] font-semibold">Your rating</legend>
         <div className="mt-1 flex items-center gap-1">
           {[1, 2, 3, 4, 5].map((n) => (
             <label
@@ -116,18 +120,18 @@ export function ReviewForm({ productId, canReview, myReview }: { productId: stri
               </span>
             </label>
           ))}
-          <span className="ml-1 text-sm font-medium text-kids-ink/75" aria-hidden="true">
+          <span className="ml-1 text-[15px] font-medium text-kids-ink/75" aria-hidden="true">
             {RATING_WORDS[rating]}
           </span>
         </div>
       </fieldset>
 
-      <label htmlFor={`${id}-title`} className="mt-3 block text-sm font-semibold">
+      <label htmlFor={`${id}-title`} className="mt-3 block text-[15px] font-semibold">
         Headline <span className="font-normal text-kids-ink/65">(optional)</span>
       </label>
       <input id={`${id}-title`} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} className={cn(FIELD, "h-12")} />
 
-      <label htmlFor={`${id}-body`} className="mt-3 block text-sm font-semibold">
+      <label htmlFor={`${id}-body`} className="mt-3 block text-[15px] font-semibold">
         Your review <span className="font-normal text-kids-ink/65">(optional)</span>
       </label>
       <textarea
@@ -141,11 +145,11 @@ export function ReviewForm({ productId, canReview, myReview }: { productId: stri
       />
 
       {error && (
-        <p role="alert" className="mt-2 text-sm font-medium text-bad">
+        <p role="alert" className="mt-2 text-[15px] font-medium text-bad">
           {error}
         </p>
       )}
-      <p className="mt-2 text-xs text-kids-ink/70">Your first name is shown with the review. RUXs checks each review before it appears.</p>
+      <p className="mt-2 text-[13px] text-kids-ink/75">Your first name is shown with the review. RUXs checks each review before it appears.</p>
       <div className="mt-3 flex gap-2">
         <button type="button" onClick={() => setOpen(false)} disabled={pending} className={`${kidsSecondaryButton} flex-1`}>
           Cancel

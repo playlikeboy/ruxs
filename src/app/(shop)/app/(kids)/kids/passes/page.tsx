@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getAvailableHolidayPasses, getMyKidsPasses } from "@/features/kids/queries";
 import { hexclave } from "@/lib/auth/hexclave";
 import { PassesManager } from "@/features/kids/components/passes-manager";
-import { KidsPageHeader } from "@/features/kids/components/kids-ui";
+import { ScreenHeader } from "@/components/app-ui/screen-header";
 
 export const metadata: Metadata = {
   title: "Passes · RUXs Kids",
@@ -14,9 +14,11 @@ export default async function KidsPassesPage() {
   const [availablePasses, purchasedPasses] = await Promise.all([getAvailableHolidayPasses(), user ? getMyKidsPasses() : []]);
 
   return (
-    <div className="space-y-5">
-      <KidsPageHeader title="Passes" lead="Session credits for holiday and weekend classes." />
-      <PassesManager availablePasses={availablePasses} purchasedPasses={purchasedPasses} isLoggedIn={!!user} />
-    </div>
+    <>
+      <ScreenHeader tone="kids" bleed title="Passes" back="/app/account" backLabel="Back to Account" />
+      <div className="pt-4">
+        <PassesManager availablePasses={availablePasses} purchasedPasses={purchasedPasses} isLoggedIn={!!user} />
+      </div>
+    </>
   );
 }

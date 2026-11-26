@@ -2,64 +2,99 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Heart, Package, ShoppingBag } from "lucide-react";
+import { ChevronLeft, Heart, ShoppingBag } from "lucide-react";
 import { cn } from "@/components/ui/cn";
+import { ScreenHeader } from "@/components/app-ui/screen-header";
+import { TONE } from "@/components/app-ui/tone";
 import { bagCount, useStoreBag } from "./bag-store";
 
-const link =
-  "relative inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink";
+const t = TONE.kids;
+const iconLink = cn("relative flex h-11 w-11 items-center justify-center rounded-full transition-colors", t.ink, t.hover, t.focus);
 
-/** RUXs Store bar: title, my wishlist, my orders and the bag with its item count. */
-export function StoreBar() {
-  const pathname = usePathname();
+/** Where the back arrow goes when a page does not say. */
+function defaultBack(pathname: string): string {
+  if (pathname === "/app/kids/shop/orders") return "/app/account";
+  if (pathname.startsWith("/app/kids/shop/orders/")) return "/app/kids/shop/orders";
+  return "/app/kids/shop";
+}
+
+function backLabelFor(href: string): string {
+  if (href === "/app/account") return "Back to Account";
+  if (href === "/app/kids/shop/orders") return "Back to orders";
+  if (href === "/app/kids/shop") return "Back to the store";
+  return "Back";
+}
+
+/** The two Store actions: wishlist and the bag with its item count. */
+function StoreActions({ pathname }: { pathname: string }) {
   const count = bagCount(useStoreBag());
-  const onOrders = pathname.startsWith("/app/kids/shop/orders");
   const onBag = pathname === "/app/kids/shop/bag";
   const onWishlist = pathname === "/app/kids/shop/wishlist";
-
   return (
-    <div className="mb-4 flex items-center gap-1">
-      <Link
-        href="/app/kids/shop"
-        className="mr-auto whitespace-nowrap rounded-md font-kids text-lg font-semibold tracking-tight text-kids-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink"
-      >
-        RUXs Store
-      </Link>
-      <Link
-        href="/app/kids/shop/wishlist"
-        aria-current={onWishlist ? "page" : undefined}
-        aria-label="Wishlist"
-        className={cn(link, "w-10 justify-center px-0", onWishlist ? "bg-white text-kids-ink shadow-xs" : "text-kids-ink/70 hover:bg-kids-ink/5 hover:text-kids-ink")}
-      >
-        <Heart className={cn("h-4 w-4", onWishlist && "fill-accent text-accent")} aria-hidden="true" />
-      </Link>
-      <Link
-        href="/app/kids/shop/orders"
-        aria-current={onOrders ? "page" : undefined}
-        className={cn(link, onOrders ? "bg-white text-kids-ink shadow-xs" : "text-kids-ink/70 hover:bg-kids-ink/5 hover:text-kids-ink")}
-      >
-        <Package className="h-4 w-4" aria-hidden="true" /> Orders
+    <>
+      <Link href="/app/kids/shop/wishlist" aria-current={onWishlist ? "page" : undefined} aria-label="Wishlist" className={iconLink}>
+        <Heart className={cn("h-5 w-5", onWishlist && "fill-accent text-accent")} aria-hidden="true" />
       </Link>
       <Link
         href="/app/kids/shop/bag"
         aria-current={onBag ? "page" : undefined}
         aria-label={count ? `Bag, ${count} ${count === 1 ? "item" : "items"}` : "Bag, empty"}
-        className={cn(link, onBag ? "bg-white text-kids-ink shadow-xs" : "text-kids-ink/70 hover:bg-kids-ink/5 hover:text-kids-ink")}
+        className={iconLink}
       >
-        <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-        {/* The word is dropped on the narrowest phones so the bar never wraps; the link keeps its aria-label. */}
-        <span aria-hidden="true" className="hidden min-[400px]:inline">
-          Bag
-        </span>
+        <ShoppingBag className="h-5 w-5" aria-hidden="true" />
         {count > 0 && (
           <span
             aria-hidden="true"
-            className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-bold tabular-nums text-white"
+            className="absolute right-0.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[12px] font-bold tabular-nums text-white"
           >
-            {count}
+            {count > 99 ? "99+" : count}
           </span>
         )}
       </Link>
-    </div>
+    </>
+  );
+}
+
+/**
+ * The Store's one header. On the Store home it is the large "RUXs Store" title;
+ * on every other Store page it is the sticky bar with a back arrow, the page's
+ * title and the wishlist and bag icons.
+ *
+ * `titleIsHeading={false}` is for pages whose body owns the `h1` (a product,
+ * an order): the bar then shows its title as plain text so the page keeps one h1.
+ */
+export function StoreBar({
+  title = "RUXs Store",
+  back,
+  backLabel,
+  titleIsHeading = true,
+}: {
+  title?: string;
+  back?: string;
+  backLabel?: string;
+  titleIsHeading?: boolean;
+}) {
+  const pathname = usePathname();
+  const actions = <StoreActions pathname={pathname} />;
+
+  if (pathname === "/app/kids/shop") {
+    return <ScreenHeader size="large" title="RUXs Store" tone="kids" bleed action={actions} />;
+  }
+
+  const href = back ?? defaultBack(pathname);
+  const label = backLabel ?? backLabelFor(href);
+
+  if (titleIsHeading) {
+    return <ScreenHeader title={title} back={href} backLabel={label} tone="kids" bleed action={actions} />;
+  }
+
+  return (
+    <header className={cn("sticky top-0 z-30 -mx-4 flex min-h-14 items-center gap-1 border-b px-2 pt-[env(safe-area-inset-top)]", t.bar)}>
+      <Link href={href} aria-label={label} className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors", t.ink, t.hover, t.focus)}>
+        <ChevronLeft className="h-6 w-6" aria-hidden="true" />
+      </Link>
+      <p className={cn("min-w-0 flex-1 truncate py-2 text-[17px] font-semibold leading-tight", t.ink, t.heading)}>{title}</p>
+      <div className="flex shrink-0 items-center gap-1 pr-1">{actions}</div>
+    </header>
   );
 }
