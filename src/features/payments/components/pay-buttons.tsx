@@ -10,6 +10,8 @@ import {
   startOrderPayment,
   type CheckoutOptions,
 } from "@/features/payments/actions";
+import { AppButton } from "@/components/app-ui/button";
+import type { ActionSize, ActionVariant } from "@/components/app-ui/tone";
 import { useRazorpay, type PayOutcome } from "./use-razorpay";
 
 type StartResult = { ok: true; checkout: CheckoutOptions } | { ok: false; error: string };
@@ -44,50 +46,42 @@ function usePayFlow(start: () => Promise<StartResult>) {
   return { run, busy: starting || paying };
 }
 
-/** "Pay now" for an online order that is still waiting for payment. */
-export function PayOrderButton({ orderId, totalPaise }: { orderId: string; totalPaise: number }) {
+/** "Pay ₹N" for an online order that is still waiting for payment. The screen's primary action. */
+export function PayOrderButton({ orderId, totalPaise, block = true }: { orderId: string; totalPaise: number; block?: boolean }) {
   const { run, busy } = usePayFlow(() => startOrderPayment({ orderId }));
   return (
-    <button
-      type="button"
-      disabled={busy}
-      aria-busy={busy}
-      onClick={run}
-      className="h-12 w-full rounded-xl bg-accent text-[15px] font-bold text-white disabled:opacity-60"
-    >
-      {busy ? "Opening payment…" : `Pay ${formatINR(totalPaise)} now`}
-    </button>
+    <AppButton block={block} pending={busy} onClick={run}>
+      {busy ? "Opening payment…" : `Pay ${formatINR(totalPaise)}`}
+    </AppButton>
   );
 }
 
 /** Pays everything owed to one store through RUXs. */
-export function PayDuesButton({ vendorId, label }: { vendorId: string; label: string }) {
+export function PayDuesButton({
+  vendorId,
+  label,
+  variant = "primary",
+  size = "sm",
+}: {
+  vendorId: string;
+  label: string;
+  variant?: ActionVariant;
+  size?: ActionSize;
+}) {
   const { run, busy } = usePayFlow(() => startDuesPayment({ vendorId }));
   return (
-    <button
-      type="button"
-      disabled={busy}
-      aria-busy={busy}
-      onClick={run}
-      className="h-11 rounded-xl bg-surface px-4 text-sm font-bold text-ink disabled:opacity-60"
-    >
+    <AppButton variant={variant} size={size} pending={busy} onClick={run}>
       {busy ? "Opening…" : label}
-    </button>
+    </AppButton>
   );
 }
 
-/** "Pay now" for an online booking whose slot is still held. */
-export function PayBookingButton({ bookingId, pricePaise }: { bookingId: string; pricePaise: number }) {
+/** "Pay ₹N" for an online booking whose slot is still held. The screen's primary action. */
+export function PayBookingButton({ bookingId, pricePaise, block = true }: { bookingId: string; pricePaise: number; block?: boolean }) {
   const { run, busy } = usePayFlow(() => startBookingPayment({ bookingId }));
   return (
-    <button
-      type="button"
-      disabled={busy}
-      aria-busy={busy}
-      onClick={run}
-      className="h-12 w-full rounded-xl bg-accent text-[15px] font-bold text-white disabled:opacity-60"
-    >
-      {busy ? "Opening payment…" : `Pay ${formatINR(pricePaise)} to confirm`}
-    </button>
+    <AppButton block={block} pending={busy} onClick={run}>
+      {busy ? "Opening payment…" : `Pay ${formatINR(pricePaise)}`}
+    </AppButton>
   );
 }

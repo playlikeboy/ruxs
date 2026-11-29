@@ -4,14 +4,17 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cancelMyBooking, markBooking } from "@/features/bookings/actions";
+import { actionClass } from "@/components/app-ui/tone";
 
-export function CancelBookingButton({ bookingId, className = "" }: { bookingId: string; className?: string }) {
+/** Cancels the household's own session. Defaults to the kit's full-width danger button. */
+export function CancelBookingButton({ bookingId, className }: { bookingId: string; className?: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <button
       type="button"
       disabled={pending}
+      aria-busy={pending || undefined}
       onClick={() => {
         if (!window.confirm("Cancel this session? If you paid online, the refund goes back to you.")) return;
         startTransition(async () => {
@@ -23,7 +26,7 @@ export function CancelBookingButton({ bookingId, className = "" }: { bookingId: 
           }
         });
       }}
-      className={"font-semibold text-bad disabled:opacity-60 " + className}
+      className={className ?? actionClass("daily", "danger", "w-full")}
     >
       {pending ? "Cancelling…" : "Cancel session"}
     </button>

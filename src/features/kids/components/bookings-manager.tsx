@@ -1,23 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarClock, ChevronDown, Star } from "lucide-react";
+import { CalendarClock, CalendarDays, History, Star, Tent } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/components/ui/cn";
 import { canGuardianCancel, guardianStatusLabel, isReviewEligible } from "@/core/kids/booking-status";
 import { formatINR } from "@/core/money";
 import { todayIST } from "@/core/time";
-import {
-  cancelKidsBookingAction,
-  cancelWorkshopEnrollmentAction,
-  submitKidsReviewAction,
-} from "../actions";
+import { cancelKidsBookingAction, cancelWorkshopEnrollmentAction, submitKidsReviewAction } from "../actions";
 import { ListGroup } from "@/components/app-ui/list-row";
-import { Pill, type PillTone } from "@/components/app-ui/pill";
+import { LinkTabs } from "@/components/app-ui/link-tabs";
+import { Section } from "@/components/app-ui/section";
+import { Pill } from "@/components/app-ui/pill";
+import { Notice } from "@/components/app-ui/notice";
 import { AppEmptyState } from "@/components/app-ui/empty-state";
-import { actionClass } from "@/components/app-ui/tone";
+import { AppButton, AppButtonLink } from "@/components/app-ui/button";
+import { AppField, inputClass } from "@/components/app-ui/field";
+import { classStatusTone, dayHeading, formatDateRange, istDateKey, kidsTimeFmt, seatStatusLabel, seatStatusTone } from "./booking-display";
 
 interface BookingRow {
   booking: {
@@ -74,38 +74,19 @@ interface EnrollmentRow {
   };
 }
 
-// Fixed locale and zone so server and browser render the same text (no hydration mismatch).
-const dateFmt = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
-const timeFmt = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+/** One row of the list, class or workshop seat, with its day for grouping. */
+type Entry =
+  | { kind: "class"; key: string; day: string; sort: number; row: BookingRow; startDate: Date }
+  | { kind: "seat"; key: string; day: string; sort: number; row: EnrollmentRow };
 
-const cancelButton =
-  "inline-flex min-h-11 items-center rounded-full border border-bad/30 bg-white px-4 text-[15px] font-semibold text-bad hover:bg-bad/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink disabled:opacity-50";
+export type BookingsView = "upcoming" | "past";
 
-/** Status is a word plus colour: good once confirmed/done, warn while waiting, bad when cancelled. */
-function classTone(status: string, startsAt: Date): PillTone {
-  if (status === "confirmed" || status === "completed") return "good";
-  if (status === "cancelled") return "bad";
-  if (status === "held") return startsAt > new Date() ? "warn" : "neutral";
-  return "neutral";
-}
-
-function seatTone(status: string): PillTone {
-  if (status === "confirmed" || status === "completed") return "good";
-  if (status === "cancelled") return "bad";
-  return "neutral";
-}
-
-function seatLabel(status: string) {
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
-export function BookingsManager({
-  initialBookings,
-  initialEnrollments,
-}: {
-  initialBookings: BookingRow[];
-  initialEnrollments: EnrollmentRow[];
-}) {
+/**
+ * The household's kids bookings: Upcoming | Past tabs (links), then rows grouped
+ * under day headings. Each row says its status in a Pill on the sub line and
+ * carries at most one secondary action (Cancel, Withdraw, Review).
+ */
+export function BookingsManager({ initialBookings, initialEnrollments, view }: { initialBookings: BookingRow[]; initialEnrollments: EnrollmentRow[]; view: BookingsView }) {
   const router = useRouter();
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [reviewingBooking, setReviewingBooking] = useState<BookingRow | null>(null);
@@ -192,153 +173,178 @@ export function BookingsManager({
   };
 
   const now = new Date();
-  const classRows = initialBookings.map((row) => {
+  const upcoming: Entry[] = [];
+  const past: Entry[] = [];
+  for (const row of initialBookings) {
     const startDate = new Date(row.booking.startsAt);
-    return { row, startDate, upcoming: startDate > now && row.booking.bookingStatus !== "cancelled" };
-  });
-  const seatRows = initialEnrollments.map((row) => ({
-    row,
-    upcoming: row.workshop.endDate >= today && row.enrollment.status !== "cancelled",
-  }));
-  const upcomingClasses = classRows.filter((c) => c.upcoming).sort((x, y) => x.startDate.getTime() - y.startDate.getTime());
-  const pastClasses = classRows.filter((c) => !c.upcoming);
-  const upcomingSeats = seatRows.filter((w) => w.upcoming);
-  const pastSeats = seatRows.filter((w) => !w.upcoming);
-  const upcomingCount = upcomingClasses.length + upcomingSeats.length;
-  const pastCount = pastClasses.length + pastSeats.length;
+    const entry: Entry = { kind: "class", key: row.booking.id, day: istDateKey(startDate), sort: startDate.getTime(), row, startDate };
+    (startDate > now && row.booking.bookingStatus !== "cancelled" ? upcoming : past).push(entry);
+  }
+  for (const row of initialEnrollments) {
+    const entry: Entry = { kind: "seat", key: row.enrollment.id, day: row.workshop.startDate, sort: new Date(`${row.workshop.startDate}T00:00:00+05:30`).getTime(), row };
+    (row.workshop.endDate >= today && row.enrollment.status !== "cancelled" ? upcoming : past).push(entry);
+  }
+  upcoming.sort((a, b) => a.sort - b.sort);
+  past.sort((a, b) => b.sort - a.sort);
 
-  const classItem = ({ row, startDate }: { row: BookingRow; startDate: Date }) => {
+  const list = view === "upcoming" ? upcoming : past;
+  const groups: { day: string; items: Entry[] }[] = [];
+  for (const e of list) {
+    const last = groups[groups.length - 1];
+    if (last && last.day === e.day) last.items.push(e);
+    else groups.push({ day: e.day, items: [e] });
+  }
+
+  const tabs = (
+    <LinkTabs
+      tone="kids"
+      label="Bookings"
+      active={view}
+      items={[
+        { key: "upcoming", label: "Upcoming", href: "/app/kids/bookings", count: upcoming.length },
+        { key: "past", label: "Past", href: "/app/kids/bookings?view=past", count: past.length },
+      ]}
+    />
+  );
+
+  const rowShell = "flex min-h-14 items-start gap-3 px-4 py-3";
+  const iconWell = "flex h-10 w-10 shrink-0 items-center justify-center rounded-ui-control bg-kids-sunken text-kids-ink";
+
+  const classItem = (row: BookingRow, startDate: Date) => {
     const { booking, service, child, vendor } = row;
     const canReview = isReviewEligible(booking.bookingStatus);
     const canCancel = canGuardianCancel(booking.bookingStatus, startDate);
     const total = booking.priceSnapshotPaise + (booking.materialFeeSnapshotPaise || 0);
+    const busy = cancellingId === booking.id;
     return (
-      <li key={booking.id} className="px-4 py-3">
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <h3 className="truncate text-[15px] font-semibold text-kids-ink">{service?.title ?? "Activity session"}</h3>
-            <p className="truncate text-[13px] tabular-nums text-kids-ink/75">
-              {child.displayName} · {dateFmt.format(startDate)}, {timeFmt.format(startDate)}
-            </p>
-            <p className="truncate text-[13px] tabular-nums text-kids-ink/75">
-              {vendor.name} · {formatINR(total)}
-              <span className="sr-only">, ref {booking.number}</span>
-            </p>
-          </div>
-          <Pill tone={classTone(booking.bookingStatus, startDate)}>{guardianStatusLabel(booking.bookingStatus, startDate)}</Pill>
+      <li key={booking.id} className={rowShell}>
+        <span className={iconWell} aria-hidden="true">
+          <CalendarDays className="h-5 w-5" strokeWidth={1.9} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-ui-body font-semibold text-kids-ink">{service?.title ?? "Class session"}</h3>
+          <p className="mt-1 flex min-w-0 items-center gap-2">
+            <span className="shrink-0">
+              <Pill tone={classStatusTone(booking.bookingStatus, startDate)}>{guardianStatusLabel(booking.bookingStatus, startDate)}</Pill>
+            </span>
+            <span className="min-w-0 truncate text-ui-caption tabular-nums text-kids-muted">
+              {child.displayName} · {kidsTimeFmt.format(startDate)}
+            </span>
+          </p>
+          <p className="flex min-w-0 gap-1 text-ui-caption tabular-nums text-kids-muted">
+            <span className="min-w-0 truncate">{vendor.name}</span>
+            <span className="shrink-0">· {formatINR(total)} at the class</span>
+            <span className="sr-only">, ref {booking.number}</span>
+          </p>
+          {(canReview || canCancel) && (
+            <div className="mt-2">
+              {canReview ? (
+                <AppButton tone="kids" variant="secondary" size="sm" icon={Star} onClick={() => openReview(row)}>
+                  Leave a review
+                </AppButton>
+              ) : (
+                <AppButton tone="kids" variant="danger" size="sm" pending={busy} onClick={() => handleCancelBooking(booking.id)}>
+                  {busy ? "Cancelling…" : booking.bookingStatus === "held" ? "Withdraw request" : "Cancel booking"}
+                </AppButton>
+              )}
+            </div>
+          )}
         </div>
-        {(canReview || canCancel) && (
-          <div className="mt-2 flex justify-end">
-            {canReview ? (
-              <button type="button" onClick={() => openReview(row)} className={actionClass("kids", "secondary", "min-h-11 px-4")}>
-                <Star className="h-4 w-4" aria-hidden="true" />
-                Leave a review
-              </button>
-            ) : (
-              <button type="button" disabled={cancellingId === booking.id} onClick={() => handleCancelBooking(booking.id)} className={cancelButton}>
-                {cancellingId === booking.id ? "Cancelling…" : booking.bookingStatus === "held" ? "Withdraw request" : "Cancel booking"}
-              </button>
-            )}
-          </div>
-        )}
       </li>
     );
   };
 
-  const seatItem = ({ row }: { row: EnrollmentRow }) => {
+  const seatItem = (row: EnrollmentRow) => {
     const { enrollment, workshop, child, vendor } = row;
     const canCancel = enrollment.status === "confirmed" && workshop.startDate > today;
-    const dates = workshop.startDate === workshop.endDate ? workshop.startDate : `${workshop.startDate} – ${workshop.endDate}`;
+    const busy = cancellingId === enrollment.id;
     return (
-      <li key={enrollment.id} className="px-4 py-3">
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <h3 className="truncate text-[15px] font-semibold text-kids-ink">{workshop.title}</h3>
-            <p className="truncate text-[13px] tabular-nums text-kids-ink/75">
-              {child.displayName} · {dates}
-            </p>
-            <p className="truncate text-[13px] tabular-nums text-kids-ink/75">
-              {vendor.name} · {formatINR(enrollment.priceSnapshotPaise)}
-            </p>
-          </div>
-          <Pill tone={seatTone(enrollment.status)}>{seatLabel(enrollment.status)}</Pill>
+      <li key={enrollment.id} className={rowShell}>
+        <span className={iconWell} aria-hidden="true">
+          <Tent className="h-5 w-5" strokeWidth={1.9} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-ui-body font-semibold text-kids-ink">{workshop.title}</h3>
+          <p className="mt-1 flex min-w-0 items-center gap-2">
+            <span className="shrink-0">
+              <Pill tone={seatStatusTone(enrollment.status)}>{seatStatusLabel(enrollment.status)}</Pill>
+            </span>
+            <span className="min-w-0 truncate text-ui-caption tabular-nums text-kids-muted">
+              {child.displayName} · {formatDateRange(workshop.startDate, workshop.endDate)}
+            </span>
+          </p>
+          <p className="flex min-w-0 gap-1 text-ui-caption tabular-nums text-kids-muted">
+            <span className="min-w-0 truncate">{vendor.name}</span>
+            <span className="shrink-0">· {formatINR(enrollment.priceSnapshotPaise)} at the venue</span>
+          </p>
+          {canCancel && (
+            <div className="mt-2">
+              <AppButton tone="kids" variant="danger" size="sm" pending={busy} onClick={() => handleCancelEnrollment(enrollment.id)}>
+                {busy ? "Cancelling…" : "Cancel seat"}
+              </AppButton>
+            </div>
+          )}
         </div>
-        {canCancel && (
-          <div className="mt-2 flex justify-end">
-            <button type="button" disabled={cancellingId === enrollment.id} onClick={() => handleCancelEnrollment(enrollment.id)} className={cancelButton}>
-              {cancellingId === enrollment.id ? "Cancelling…" : "Cancel seat"}
-            </button>
-          </div>
-        )}
       </li>
     );
   };
 
   return (
-    <div className="space-y-6">
+    <>
+      {tabs}
+
       {actionError && (
-        <p role="alert" className="text-[15px] font-semibold text-bad">
+        <Notice kind="bad" title="That didn't work">
           {actionError}
-        </p>
+        </Notice>
       )}
 
-      {upcomingCount === 0 ? (
-        <AppEmptyState
-          tone="kids"
-          framed
-          icon={CalendarClock}
-          title="No upcoming bookings"
-          body="Find a class and request a time that suits your child."
-          action={
-            <Link href="/app/kids/activities" className={actionClass("kids")}>
-              Find a class
-            </Link>
-          }
-        />
+      {list.length === 0 ? (
+        view === "upcoming" ? (
+          <AppEmptyState
+            tone="kids"
+            framed
+            icon={CalendarClock}
+            title="No upcoming bookings"
+            body="Find a class and request a time that suits your child."
+            action={
+              <AppButtonLink tone="kids" href="/app/kids/activities">
+                Find a class
+              </AppButtonLink>
+            }
+          />
+        ) : (
+          <AppEmptyState tone="kids" framed icon={History} title="No past bookings" body="Finished and cancelled classes show up here." />
+        )
       ) : (
-        <section aria-labelledby="kids-upcoming" className="space-y-3">
-          <h2 id="kids-upcoming" className="font-kids text-[17px] font-semibold text-kids-ink">Upcoming</h2>
-          <ListGroup tone="kids" label="Upcoming bookings">
-            {upcomingClasses.map(classItem)}
-            {upcomingSeats.map(seatItem)}
-          </ListGroup>
-        </section>
-      )}
-
-      {pastCount > 0 && (
-        <ListGroup tone="kids" label="Past bookings">
-          <li>
-            <details className="group">
-              <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-[15px] font-semibold text-kids-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kids-ink [&::-webkit-details-marker]:hidden">
-                <span className="min-w-0 flex-1 truncate">
-                  Past bookings <span className="font-normal text-kids-ink/75 tabular-nums">({pastCount})</span>
-                </span>
-                <ChevronDown className="h-5 w-5 shrink-0 text-kids-ink/40 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
-              </summary>
-              <ul role="list" className="divide-y divide-kids-ink/10 border-t border-kids-ink/10">
-                {pastClasses.map(classItem)}
-                {pastSeats.map(seatItem)}
-              </ul>
-            </details>
-          </li>
-        </ListGroup>
+        groups.map((g) => (
+          <Section key={g.day} id={`day-${g.day}`} title={dayHeading(g.day, today)} tone="kids">
+            <ListGroup tone="kids" label={dayHeading(g.day, today)}>
+              {g.items.map((e) => (e.kind === "class" ? classItem(e.row, e.startDate) : seatItem(e.row)))}
+            </ListGroup>
+          </Section>
+        ))
       )}
 
       <dialog
         ref={dialogRef}
         aria-labelledby="kids-review-title"
         onClose={() => setReviewingBooking(null)}
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-[20px] border border-kids-ink/10 bg-white p-0 text-kids-ink backdrop:bg-black/50"
+        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-ui-sheet bg-white p-0 text-kids-ink shadow-ui-float backdrop:bg-black/50"
       >
         {reviewingBooking && (
-          <form onSubmit={handleSubmitReview} className="p-5">
-            <h2 id="kids-review-title" className="text-lg font-semibold">Review this session</h2>
-            <p className="mt-0.5 text-sm text-kids-ink/65">
-              {reviewingBooking.service?.title ?? "Activity session"} with {reviewingBooking.vendor.name}
-            </p>
+          <form onSubmit={handleSubmitReview} className="space-y-4 p-5">
+            <div>
+              <h2 id="kids-review-title" className="font-kids text-ui-title font-semibold">
+                Review this session
+              </h2>
+              <p className="mt-0.5 text-ui-caption text-kids-muted">
+                {reviewingBooking.service?.title ?? "Class session"} with {reviewingBooking.vendor.name}
+              </p>
+            </div>
 
-            <fieldset className="mt-3">
-              <legend className="text-sm font-semibold">Rating</legend>
+            <fieldset>
+              <legend className="text-ui-body font-semibold">Rating</legend>
               <div className="mt-1 flex items-center gap-1">
                 {[1, 2, 3, 4, 5].map((s) => (
                   <button
@@ -347,44 +353,43 @@ export function BookingsManager({
                     onClick={() => setRating(s)}
                     aria-pressed={s === rating}
                     aria-label={`${s} ${s === 1 ? "star" : "stars"}`}
-                    className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-kids-ink/5"
+                    className="flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-150 hover:bg-kids-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink"
                   >
-                    <Star className={cn("h-6 w-6", s <= rating ? "fill-kids-sunny text-warn" : "text-kids-ink/25")} aria-hidden="true" />
+                    <Star className={cn("h-6 w-6", s <= rating ? "fill-current text-warn" : "text-kids-ink/25")} aria-hidden="true" />
                   </button>
                 ))}
               </div>
             </fieldset>
 
-            <label htmlFor="kids-review-text" className="mt-3 block text-sm font-semibold">
-              Comments (optional)
-            </label>
-            <textarea
-              id="kids-review-text"
-              value={reviewText}
-              onChange={(e) => setReviewText(e.target.value)}
-              maxLength={1000}
-              placeholder="How did your child find the session?"
-              className="mt-1 w-full rounded-[12px] border border-kids-ink/15 p-2.5 text-base text-kids-ink placeholder:text-kids-ink/45"
-              rows={3}
-            />
+            <AppField tone="kids" label="Comments" optional htmlFor="kids-review-text">
+              <textarea
+                id="kids-review-text"
+                value={reviewText}
+                onChange={(e) => setReviewText(e.target.value)}
+                maxLength={1000}
+                placeholder="How did your child find the session?"
+                className={inputClass("kids")}
+                rows={3}
+              />
+            </AppField>
 
             {reviewError && (
-              <p role="alert" className="mt-3 rounded-[12px] bg-bad/5 p-2.5 text-sm font-medium text-bad">
+              <Notice kind="bad" title="Couldn't post the review">
                 {reviewError}
-              </p>
+              </Notice>
             )}
 
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setReviewingBooking(null)} className={actionClass("kids", "secondary")}>
+            <div className="grid grid-cols-2 gap-2">
+              <AppButton tone="kids" variant="secondary" onClick={() => setReviewingBooking(null)}>
                 Cancel
-              </button>
-              <button type="submit" disabled={isSubmitting} className={actionClass("kids")}>
-                {isSubmitting ? "Posting…" : "Submit review"}
-              </button>
+              </AppButton>
+              <AppButton tone="kids" type="submit" pending={isSubmitting}>
+                {isSubmitting ? "Posting…" : "Post review"}
+              </AppButton>
             </div>
           </form>
         )}
       </dialog>
-    </div>
+    </>
   );
 }

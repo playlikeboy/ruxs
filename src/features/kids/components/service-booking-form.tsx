@@ -1,15 +1,16 @@
 "use client";
 
-import { UiIcon } from "@/components/ui/app-icon";
-
 import { useState } from "react";
-import { cn } from "@/components/ui/cn";
-import { actionClass } from "@/components/app-ui/tone";
-import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
+import { CalendarClock, CheckCircle2, UserPlus } from "lucide-react";
 import { formatINR } from "@/core/money";
 import { bookKidsServiceAction } from "../actions";
-import { kidsPrimaryButton, kidsSecondaryButton } from "./kids-ui";
+import { Section } from "@/components/app-ui/section";
+import { AppButton, AppButtonLink } from "@/components/app-ui/button";
+import { AppField, ChoiceCard, fieldDescribedBy, inputClass } from "@/components/app-ui/field";
+import { Notice } from "@/components/app-ui/notice";
+import { SummaryList } from "@/components/app-ui/fact-list";
+import { ActionSummary, StickyActionBar } from "@/components/app-ui/sticky-action-bar";
+import { AppEmptyState } from "@/components/app-ui/empty-state";
 import { SlotCalendar, slotTimeFmt, type SlotDay } from "@/features/bookings/components/slot-calendar";
 
 interface ChildOption {
@@ -46,27 +47,29 @@ interface ServiceData {
   }>;
 }
 
-export function ServiceBookingForm({
-  service,
-  childProfiles,
-  calendar,
-}: {
-  service: ServiceData;
-  childProfiles: ChildOption[];
-  calendar: SlotDay[];
-}) {
+type Mode = "home" | "studio" | "online";
+
+const MODE: Record<Mode, { title: string; sub: string }> = {
+  studio: { title: "At the studio", sub: "You take your child to the class" },
+  home: { title: "At your home", sub: "The teacher comes to you" },
+  online: { title: "Online", sub: "A live video class" },
+};
+
+const ADDRESS_HINT = "Society, flat or house number, landmark";
+const dayFmt = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+
+/**
+ * The Schedule part of a class page: who, where, when, then the price, with the
+ * one primary action ("Request session") pinned in the StickyActionBar. The
+ * teacher confirms the request; nothing is paid in the app.
+ */
+export function ServiceBookingForm({ service, childProfiles, calendar }: { service: ServiceData; childProfiles: ChildOption[]; calendar: SlotDay[] }) {
   const [selectedChildId, setSelectedChildId] = useState<string>(childProfiles[0]?.id || "");
-  const [deliveryMode, setDeliveryMode] = useState<"home" | "studio" | "online">(
-    (service.deliveryModes[0] as "home" | "studio" | "online") || "studio"
-  );
-  const [sessionDate, setSessionDate] = useState<string>(
-    () => calendar.find((d) => d.slots.length > 0)?.date ?? calendar[0]?.date ?? ""
-  );
+  const [deliveryMode, setDeliveryMode] = useState<Mode>((service.deliveryModes[0] as Mode) || "studio");
+  const [sessionDate, setSessionDate] = useState<string>(() => calendar.find((d) => d.slots.length > 0)?.date ?? calendar[0]?.date ?? "");
   const [slot, setSlot] = useState<string | null>(null);
   const [address, setAddress] = useState("");
-  const [includeMaterials, setIncludeMaterials] = useState(
-    service.materialFeePolicy === "required"
-  );
+  const [includeMaterials, setIncludeMaterials] = useState(service.materialFeePolicy === "required");
   const paymentMode = "pay_at_session";
 
   const [isPending, setIsPending] = useState(false);
@@ -75,19 +78,20 @@ export function ServiceBookingForm({
   // One key per form: a retried submit (double tap, flaky network) returns the same booking.
   const [clientKey] = useState(() => `kbk-${crypto.randomUUID()}`);
 
-  // Calculate pricing breakdown
   const materialFee =
     service.materialFeePolicy === "required"
       ? service.materialFeePaise
       : service.materialFeePolicy === "extra" && includeMaterials
-      ? service.materialFeePaise
-      : 0;
+        ? service.materialFeePaise
+        : 0;
   const totalAmountPaise = service.pricePaise + materialFee;
+  const noTimes = calendar.every((d) => d.slots.length === 0);
+  const noChild = childProfiles.length === 0;
 
   const handleBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedChildId) {
-      setError("Please select or add a child profile first.");
+      setError("Add your child before requesting a session.");
       return;
     }
     if (!slot) {
@@ -120,190 +124,175 @@ export function ServiceBookingForm({
         navigator.vibrate?.(40);
       } catch {}
     } catch {
-      setError("Could not complete booking. Please try again.");
+      setError("Could not send the request. Check your connection and try again.");
     } finally {
       setIsPending(false);
     }
   };
 
-  if (confirmedNumber) {
+  if (confirmedNumber && slot) {
+    const at = new Date(slot);
     return (
-      <div role="status" className="space-y-4 rounded-[20px] border border-kids-ink/10 bg-white p-6 text-center">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-kids-mint">
-          <CheckCircle2 className="h-8 w-8 text-good" aria-hidden="true" />
-        </div>
-        <div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-kids-mint/60 px-3 py-1 text-xs font-semibold text-good">
-            Request sent <UiIcon name="party" />
-          </span>
-          <h2 className="mt-2 text-xl font-semibold text-kids-ink">{service.title}</h2>
-          <p className="mt-1 text-sm text-kids-ink/65">
-            Booking ref <span className="font-mono text-kids-ink">{confirmedNumber}</span>
-          </p>
-          <p className="mt-2 text-sm text-kids-ink/75">
-            Requested for {new Date(slot!).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" })} at {slotTimeFmt.format(new Date(slot!)).toLowerCase()} with {service.vendor.name}. You will see it as confirmed once they accept.
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-2 pt-2">
-          <Link href="/app/kids/bookings" className={kidsPrimaryButton}>
-            View my bookings
-          </Link>
-          <Link href="/app/kids" className={kidsSecondaryButton}>
-            Explore more activities
-          </Link>
-        </div>
+      <div role="status" ref={revealOnMount} className="scroll-mt-20">
+        <AppEmptyState
+          tone="kids"
+          framed
+          icon={CheckCircle2}
+          title="Request sent"
+          body={`${dayFmt.format(at)} at ${slotTimeFmt.format(at).toLowerCase()} with ${service.vendor.name}. It shows as confirmed once they accept. Ref ${confirmedNumber}.`}
+          action={
+            <div className="flex flex-col items-center gap-2">
+              <AppButtonLink tone="kids" href="/app/kids/bookings">
+                View my bookings
+              </AppButtonLink>
+              <AppButtonLink tone="kids" variant="quiet" href="/app/kids/activities">
+                Find another class
+              </AppButtonLink>
+            </div>
+          }
+        />
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleBooking} className="space-y-4">
+    <form onSubmit={handleBooking} className="space-y-8" aria-label="Book a session">
       {error && (
-        <p role="alert" className="rounded-[16px] border border-bad/25 bg-bad/5 p-3 text-sm font-medium text-bad">
-          {error}
-        </p>
+        <div ref={revealOnMount} className="scroll-mt-20">
+          <Notice kind="bad" title="Couldn't send the request">
+            {error}
+          </Notice>
+        </div>
       )}
 
-      {/* Select Child */}
-      <div className="rounded-[20px] border border-kids-ink/10 bg-white p-3.5">
-        <div className="flex items-center justify-between">
-          <label htmlFor="kids-booking-child" className="text-sm font-semibold text-kids-ink">
-            Child
-          </label>
-          <Link href="/app/kids/children" className="inline-flex min-h-10 items-center text-sm font-semibold text-accent underline-offset-4 hover:underline">
-            Manage children
-          </Link>
-        </div>
-
-        {childProfiles.length === 0 ? (
-          <div className="mt-2 text-center">
-            <p className="text-sm text-kids-ink/70">Add your child before requesting a session.</p>
-            <Link href="/app/kids/children" className={cn(kidsSecondaryButton, "mt-2")}>
-              Add a child
-            </Link>
-          </div>
+      <Section title="Who's going" tone="kids" href={noChild ? undefined : "/app/kids/children"} linkLabel="Manage">
+        {noChild ? (
+          <AppEmptyState
+            tone="kids"
+            framed
+            size="compact"
+            icon={UserPlus}
+            title="Add your child first"
+            body="We check the class fits their age."
+            action={
+              <AppButtonLink tone="kids" variant="secondary" href="/app/kids/children">
+                Add a child
+              </AppButtonLink>
+            }
+          />
         ) : (
-          <select
-            id="kids-booking-child"
-            value={selectedChildId}
-            onChange={(e) => setSelectedChildId(e.target.value)}
-            className="mt-2 w-full rounded-[12px] border border-kids-ink/15 bg-white px-3 py-2 text-base text-kids-ink placeholder:text-kids-ink/45"
-          >
+          <fieldset className="space-y-2">
+            <legend className="sr-only">Child</legend>
             {childProfiles.map((child) => (
-              <option key={child.id} value={child.id}>
-                {child.displayName} {child.schoolClass ? `(${child.schoolClass})` : ""}
-              </option>
+              <ChoiceCard
+                key={child.id}
+                tone="kids"
+                name="childId"
+                value={child.id}
+                title={child.displayName}
+                sub={child.schoolClass ?? undefined}
+                checked={selectedChildId === child.id}
+                onChange={() => setSelectedChildId(child.id)}
+              />
             ))}
-          </select>
+          </fieldset>
         )}
-      </div>
+      </Section>
 
-      {/* Mode selection */}
-      <fieldset className="rounded-[20px] border border-kids-ink/10 bg-white p-3.5">
-        <legend className="sr-only">Where the session happens</legend>
-        <p aria-hidden="true" className="text-sm font-semibold text-kids-ink">
-          Where
-        </p>
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          {service.deliveryModes.map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setDeliveryMode(mode as "home" | "studio" | "online")}
-              aria-pressed={deliveryMode === mode}
-              className={cn(
-                "min-h-11 rounded-[12px] border px-2 text-center text-sm font-semibold transition-colors",
-                deliveryMode === mode
-                  ? "border-kids-ink bg-kids-ink text-white"
-                  : "border-kids-ink/15 bg-white text-kids-ink hover:border-kids-ink/40"
-              )}
-            >
-              {mode === "home" ? "Home Visit" : mode === "studio" ? "Studio" : "Online"}
-            </button>
-          ))}
-        </div>
-
-        {deliveryMode === "home" && (
-          <div className="mt-3">
-            <label htmlFor="kids-booking-address" className="block text-sm font-semibold text-kids-ink">Home address</label>
-            <input
-              id="kids-booking-address"
-              type="text"
-              required
-              maxLength={255}
-              autoComplete="street-address"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="Society, flat / house no., landmark"
-              className="mt-1 w-full rounded-[12px] border border-kids-ink/15 bg-white px-3 py-2 text-base text-kids-ink placeholder:text-kids-ink/45"
-            />
-          </div>
-        )}
-      </fieldset>
-
-      {/* Only times the teacher has free are offered */}
-      <div className="space-y-4 rounded-[20px] border border-kids-ink/10 bg-white p-3.5">
-        {calendar.every((d) => d.slots.length === 0) ? (
-          <p className="text-sm text-kids-ink/70">No free times in the next two weeks. Check back soon.</p>
-        ) : (
-          <SlotCalendar
-            calendar={calendar}
-            date={sessionDate}
-            slot={slot}
-            onDate={(d) => {
-              setSessionDate(d);
-              setSlot(null);
-            }}
-            onSlot={setSlot}
-          />
-        )}
-      </div>
-
-      {/* Material Add-on if extra */}
-      {service.materialFeePolicy === "extra" && service.materialFeePaise > 0 && (
-        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[20px] border border-kids-ink/10 bg-white p-3.5">
-          <span>
-            <span className="block text-sm font-semibold text-kids-ink">Add the materials kit</span>
-            <span className="block text-sm text-kids-ink/70">
-              +{formatINR(service.materialFeePaise)}, set by the provider
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            checked={includeMaterials}
-            onChange={(e) => setIncludeMaterials(e.target.checked)}
-            className="h-5 w-5 shrink-0 accent-kids-ink"
-          />
-        </label>
+      {service.deliveryModes.length > 0 && (
+        <Section title="Where" tone="kids">
+          <fieldset className="space-y-2">
+            <legend className="sr-only">Where the session happens</legend>
+            {service.deliveryModes.map((m) => {
+              const mode = m as Mode;
+              return (
+                <ChoiceCard
+                  key={mode}
+                  tone="kids"
+                  name="deliveryMode"
+                  value={mode}
+                  title={MODE[mode]?.title ?? mode}
+                  sub={MODE[mode]?.sub}
+                  checked={deliveryMode === mode}
+                  onChange={() => setDeliveryMode(mode)}
+                />
+              );
+            })}
+          </fieldset>
+          {deliveryMode === "home" && (
+            <AppField tone="kids" label="Home address" htmlFor="kids-booking-address" hint={ADDRESS_HINT}>
+              <input
+                id="kids-booking-address"
+                type="text"
+                required
+                maxLength={255}
+                autoComplete="street-address"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                aria-describedby={fieldDescribedBy("kids-booking-address", { hint: ADDRESS_HINT })}
+                className={inputClass("kids")}
+              />
+            </AppField>
+          )}
+        </Section>
       )}
 
-      {/* Price Summary */}
-      <div className="rounded-[20px] border border-kids-ink/10 bg-white p-3.5">
-        <div className="flex items-center justify-between text-sm text-kids-ink/80">
-          <span>Session fee</span>
-          <span className="tabular-nums">{formatINR(service.pricePaise)}</span>
-        </div>
-        {materialFee > 0 && (
-          <div className="mt-1 flex items-center justify-between text-sm text-kids-ink/80">
-            <span>Materials</span>
-            <span className="tabular-nums">+{formatINR(materialFee)}</span>
-          </div>
-        )}
-        <div className="mt-2 flex items-center justify-between border-t border-kids-ink/15 pt-2 text-base font-semibold text-kids-ink">
-          <span>Pay at the session</span>
-          <span className="tabular-nums">{formatINR(totalAmountPaise)}</span>
-        </div>
-      </div>
+      {noTimes ? (
+        <Section title="When" tone="kids">
+          <AppEmptyState tone="kids" framed size="compact" icon={CalendarClock} title="No free times yet" body="This teacher has no open times in the next two weeks. Check back soon." />
+        </Section>
+      ) : (
+        <SlotCalendar
+          tone="kids"
+          calendar={calendar}
+          date={sessionDate}
+          slot={slot}
+          onDate={(d) => {
+            setSessionDate(d);
+            setSlot(null);
+          }}
+          onSlot={setSlot}
+        />
+      )}
 
-      {/* Submit Button */}
-      <button
-        type="submit"
-        disabled={isPending || childProfiles.length === 0 || !slot}
-        className={actionClass("kids", "primary", "w-full")}
-      >
-        {isPending ? "Sending request…" : `Request session · ${formatINR(totalAmountPaise)}`}
-      </button>
+      {service.materialFeePolicy === "extra" && service.materialFeePaise > 0 && (
+        <Section title="Materials" tone="kids">
+          <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-ui-kids border border-kids-line bg-white px-4 py-3 transition-colors duration-150 hover:border-kids-ink/30 has-[:checked]:border-kids-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-kids-ink">
+            <input type="checkbox" checked={includeMaterials} onChange={(e) => setIncludeMaterials(e.target.checked)} className="h-5 w-5 shrink-0 accent-kids-ink focus-visible:outline-none" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-ui-body font-semibold text-kids-ink">Add the materials kit</span>
+              <span className="block text-ui-caption text-kids-muted">Set by the teacher</span>
+            </span>
+            <span className="shrink-0 text-ui-body font-semibold tabular-nums text-kids-ink">+{formatINR(service.materialFeePaise)}</span>
+          </label>
+        </Section>
+      )}
+
+      <Section title="Price" tone="kids">
+        <SummaryList
+          tone="kids"
+          lines={[{ label: "Session fee", paise: service.pricePaise }, ...(materialFee > 0 ? [{ label: "Materials", paise: materialFee }] : [])]}
+          totalLabel="Pay at the session"
+          totalPaise={totalAmountPaise}
+          note={
+            service.materialFeePolicy === "required" && service.materialFeePaise > 0
+              ? `Includes a ${formatINR(service.materialFeePaise)} materials fee set by the teacher. Nothing is paid in the app.`
+              : "Nothing is paid in the app. You pay the teacher at the class."
+          }
+        />
+      </Section>
+
+      <StickyActionBar tone="kids">
+        <ActionSummary tone="kids" caption={slot ? `${dayFmt.format(new Date(slot))}, ${slotTimeFmt.format(new Date(slot)).toLowerCase()}` : "Pick a time"} value={formatINR(totalAmountPaise)} />
+        <AppButton tone="kids" type="submit" pending={isPending} disabled={noChild || !slot}>
+          {isPending ? "Sending…" : "Request session"}
+        </AppButton>
+      </StickyActionBar>
     </form>
   );
+}
+
+/** The submit button sits at the bottom; bring the result (success or error) into view when it appears. */
+function revealOnMount(el: HTMLDivElement | null) {
+  el?.scrollIntoView({ block: "start" });
 }

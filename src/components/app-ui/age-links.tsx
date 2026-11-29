@@ -18,8 +18,8 @@ type AgeLinksProps = {
 };
 
 /**
- * The age picker: four equal links (3–5, 6–8, 9–12, 13+), text only, no emoji or
- * taglines. Used on Explore and the Kids hub; each opens classes for that age.
+ * The age picker: four equal links (3–5, 6–8, 9–12, 13+), numbers only.
+ * Used on Explore and the Kids hub; each opens classes for that age.
  */
 export function AgeLinks({ basePath = "/app/kids/activities", active, tone = "kids", className }: AgeLinksProps) {
   const t = TONE[tone];
@@ -34,9 +34,10 @@ export function AgeLinks({ basePath = "/app/kids/activities", active, tone = "ki
               href={`${basePath}?age=${encodeURIComponent(b.id)}`}
               aria-current={on ? "true" : undefined}
               className={cn(
-                "flex min-h-12 items-center justify-center rounded-control border text-[15px] font-semibold tabular-nums transition-colors",
+                "flex min-h-12 flex-col items-center justify-center border text-ui-title font-semibold tabular-nums transition-colors duration-150",
+                tone === "kids" ? "rounded-ui-kids" : "rounded-ui-control",
                 t.focus,
-                on ? (tone === "kids" ? "border-kids-ink bg-kids-ink text-white" : "border-ink bg-ink text-white") : cn(t.surface, t.border, t.ink, t.hoverBorder)
+                on ? t.selected : cn(t.surface, t.border, t.ink, t.hoverBorder)
               )}
             >
               <span className="sr-only">Ages </span>

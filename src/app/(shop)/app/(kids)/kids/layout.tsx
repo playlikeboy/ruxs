@@ -12,11 +12,11 @@ export const metadata: Metadata = {
   },
 };
 
+/**
+ * Loads Fredoka for kids-tone headings and nothing else. Each page renders one
+ * screen template (HubScreen, CatalogScreen, DetailScreen…) that owns the
+ * background, gutter and rhythm, so the layout adds no frame of its own.
+ */
 export default function KidsLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <div className={`${fredoka.variable} min-h-dvh bg-kids-cream text-kids-ink`}>
-      {/* Each page renders its own ScreenHeader (bleed), so the layout adds no chrome. */}
-      <main className="mx-auto max-w-3xl px-4 pb-8">{children}</main>
-    </div>
-  );
+  return <div className={fredoka.variable}>{children}</div>;
 }

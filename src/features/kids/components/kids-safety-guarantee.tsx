@@ -15,19 +15,19 @@ export function KidsSafetyGuarantee() {
   return (
     <li>
       <details className="group">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-[15px] font-semibold text-kids-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kids-ink [&::-webkit-details-marker]:hidden">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-kids-cream text-kids-ink" aria-hidden="true">
-            <ShieldCheck className="h-5 w-5" />
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-kids-cream focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kids-ink [&::-webkit-details-marker]:hidden">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-ui-control bg-kids-sunken text-kids-ink" aria-hidden="true">
+            <ShieldCheck className="h-5 w-5" strokeWidth={1.9} />
           </span>
-          <span className="min-w-0 flex-1 truncate">How RUXs looks after your child</span>
-          <ChevronDown className="h-5 w-5 shrink-0 text-kids-ink/40 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-ui-body font-semibold text-kids-ink">How RUXs keeps kids safe</span>
+          <ChevronDown className="h-5 w-5 shrink-0 text-kids-ink/45 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
         </summary>
-        <ul role="list" className="space-y-3 px-4 pb-4 text-[15px] leading-snug text-kids-ink">
+        <ul role="list" className="space-y-3 px-4 pb-4">
           {POINTS.map(({ icon: Icon, title, description }) => (
             <li key={title} className="flex gap-3">
-              <Icon className="mt-0.5 h-4 w-4 shrink-0 text-kids-ink/75" aria-hidden="true" />
-              <p>
-                <span className="font-semibold">{title}.</span> <span className="text-kids-ink/75">{description}</span>
+              <Icon className="mt-0.5 h-4 w-4 shrink-0 text-kids-muted" aria-hidden="true" />
+              <p className="text-ui-body text-kids-ink">
+                <span className="font-semibold">{title}.</span> <span className="text-kids-muted">{description}</span>
               </p>
             </li>
           ))}

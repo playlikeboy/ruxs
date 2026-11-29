@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/*
+ * Font roles are `inline`: next/font sets --font-geist-sans on <body> and
+ * --font-fredoka on the Kids layout, below :root. A plain @theme variable would
+ * resolve at :root, where those are undefined, and every font-* utility would
+ * silently fall back to the system stack. Inline utilities resolve per element.
+ */
+@theme inline {
+  --font-sans: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+  --font-kids: var(--font-fredoka), var(--font-geist-sans), system-ui, sans-serif;
+}
+
 @theme {
   /* Core RUXs palette: warm paper, forest green, and tiffin-roof coral. */
   --color-bg: #FFFDF8;
@@ -29,8 +41,6 @@
   --color-sky: #E2EEFA;
   --color-blush: #FCE4EC;
 
-  --font-sans: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-geist-mono), monospace;
   --radius-control: 12px;
   --radius-card: 16px;
   --radius-bubble: 22px;
@@ -44,7 +54,51 @@
   --color-kids-sky: #CBE8F7;
   --color-kids-mint: #CFE9D2;
   --color-kids-peach: #FFD3BE;
-  --font-kids: var(--font-fredoka), var(--font-geist-sans), system-ui, sans-serif;
+
+  /* ── Household app layer (docs/APP_DESIGN_SYSTEM.md) ──────────────────────
+     New names only (ui-*, kids-line, kids-muted, sunken): merchant, admin and
+     marketing never use them, so nothing there changes. */
+  --color-sunken: #F4F0E8;
+  --color-kids-line: #E2E6DE;
+  --color-kids-muted: #4F6F63;
+  --color-kids-sunken: #F4EEE1;
+  --color-kids-highlight: #FFE9D6;
+
+  /* Type scale: size / line-height / weight / tracking travel together. */
+  --text-ui-micro: 12px;
+  --text-ui-micro--line-height: 16px;
+  --text-ui-micro--font-weight: 600;
+  --text-ui-caption: 13px;
+  --text-ui-caption--line-height: 18px;
+  --text-ui-body: 15px;
+  --text-ui-body--line-height: 22px;
+  --text-ui-input: 16px;
+  --text-ui-input--line-height: 24px;
+  --text-ui-title: 17px;
+  --text-ui-title--line-height: 22px;
+  --text-ui-title--font-weight: 600;
+  --text-ui-title--letter-spacing: -0.01em;
+  --text-ui-heading: 22px;
+  --text-ui-heading--line-height: 28px;
+  --text-ui-heading--font-weight: 700;
+  --text-ui-heading--letter-spacing: -0.02em;
+  --text-ui-display: 28px;
+  --text-ui-display--line-height: 34px;
+  --text-ui-display--font-weight: 700;
+  --text-ui-display--letter-spacing: -0.02em;
+
+  /* Shape: controls 12, daily cards 16, kids cards 20, sheets 24. */
+  --radius-ui-control: 12px;
+  --radius-ui-card: 16px;
+  --radius-ui-kids: 20px;
+  --radius-ui-sheet: 24px;
+
+  /* Elevation: cards are flat (hairline only). Shadows are for things that float. */
+  --shadow-ui-raised: 0 1px 2px rgba(32, 36, 31, 0.08);
+  --shadow-ui-float: 0 12px 32px -16px rgba(32, 36, 31, 0.32);
+
+  /* Motion: one curve, two durations. */
+  --ease-ui: cubic-bezier(0.16, 1, 0.3, 1);
 
   --animate-wiggle: wiggle 2.4s ease-in-out infinite;
   --animate-float: float 4s ease-in-out infinite;
@@ -105,7 +159,7 @@ html {
 body {
   background-color: var(--bg);
   color: var(--ink);
-  font-family: var(--font-sans);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none;

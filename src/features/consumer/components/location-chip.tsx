@@ -76,8 +76,11 @@ export function LocationChip({
 
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <Link href="/app/account" className="flex min-h-11 min-w-0 items-center gap-1 rounded-control px-1 text-[15px] font-semibold text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-        <MapPin className="h-4 w-4 shrink-0 text-brand-coral" aria-hidden="true" />
+      <Link
+        href="/app/account"
+        className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-full px-2 text-ui-body font-semibold text-ink transition-colors duration-150 hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <MapPin className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
         <span className="sr-only">{source === "approx" ? "Approximate location: " : "Deliver to: "}</span>
         <span className="truncate">{label ?? "Set your location"}</span>
       </Link>
@@ -87,7 +90,7 @@ export function LocationChip({
         disabled={pending}
         aria-label={source === "gps" || source === "address" ? "Update my location" : "Use my exact location"}
         aria-busy={pending}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:border-ink/30 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition-colors duration-150 hover:bg-sunken disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <LocateFixed className={"h-5 w-5 " + (pending ? "animate-spin motion-reduce:animate-none" : "")} aria-hidden="true" />
       </button>

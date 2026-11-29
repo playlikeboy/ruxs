@@ -1,16 +1,14 @@
+import { DetailScreen } from "@/components/app-ui/screen";
+import { ScreenHeader } from "@/components/app-ui/screen-header";
 import { SkeletonList } from "@/components/app-ui/skeleton-list";
 
-/** Product page skeleton: photo, title and price, then the details rows. */
+/** Product page skeleton: hero, title and price, then the facts. */
 export default function StoreProductLoading() {
   return (
-    <div className="space-y-6 pt-6" role="status" aria-busy="true" aria-label="Loading product">
-      <span className="sr-only">Loading product</span>
-      <div className="animate-pulse space-y-3 motion-reduce:animate-none" aria-hidden="true">
-        <div className="aspect-square rounded-[20px] bg-kids-ink/[0.06]" />
-        <div className="h-6 w-4/5 rounded bg-kids-ink/[0.06]" />
-        <div className="h-6 w-28 rounded bg-kids-ink/[0.06]" />
-      </div>
-      <SkeletonList variant="list" count={3} tone="kids" label="Loading details" />
-    </div>
+    <DetailScreen
+      tone="kids"
+      header={<ScreenHeader title="RUXs Store" titleAs="span" back="/app/kids/shop" backLabel="Back to the store" tone="kids" />}
+      hero={<SkeletonList variant="detail" tone="kids" label="Loading product" />}
+    />
   );
 }

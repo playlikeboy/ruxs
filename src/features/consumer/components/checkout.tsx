@@ -1,34 +1,107 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CreditCard, MapPin, Minus, Plus, ShoppingBag, Wallet, ReceiptIndianRupee } from "lucide-react";
+import { MapPin, ShoppingBag } from "lucide-react";
 import { formatINR } from "@/core/money";
+import { percentLabel, priceBreakup, type PricingRules } from "@/core/pricing";
 import { SLOT_LABEL } from "@/config/service-kinds";
 import { placeOrder } from "@/features/consumer/actions";
 import { startOrderPayment } from "@/features/payments/actions";
 import { useRazorpay } from "@/features/payments/components/use-razorpay";
-import { cartActions, cartSubtotal, useCart, useCartReady } from "./cart-store";
-import { PriceBreakupList } from "./price-breakup";
-import { priceBreakup, type PricingRules } from "@/core/pricing";
+import { BagCheckout } from "@/features/store/components/bag-checkout";
+import { useStoreBag, useStoreBagReady } from "@/features/store/components/bag-store";
+import type { StoreCheckoutPrefill } from "@/features/store/types";
+import { cartActions, cartSubtotal, useCart, useCartReady, type Cart } from "./cart-store";
 import { VegMark } from "./veg-mark";
+import { AppButton, AppButtonLink } from "@/components/app-ui/button";
 import { AppEmptyState } from "@/components/app-ui/empty-state";
+import { AppField, ChoiceCard, inputClass } from "@/components/app-ui/field";
+import { SummaryList } from "@/components/app-ui/fact-list";
+import { ListGroup, ListRow } from "@/components/app-ui/list-row";
+import { Notice } from "@/components/app-ui/notice";
+import { QuantityStepper } from "@/components/app-ui/quantity-stepper";
+import { Section } from "@/components/app-ui/section";
 import { SkeletonList } from "@/components/app-ui/skeleton-list";
-import { StickyActionBar } from "@/components/app-ui/sticky-action-bar";
-import { actionClass } from "@/components/app-ui/tone";
+import { ActionSummary, StickyActionBar } from "@/components/app-ui/sticky-action-bar";
 
 const NO_RULES: PricingRules = { gstBps: 0, pricesIncludeGst: true, discountBps: 0, commissionBps: 0 };
-/** One elevation per panel: a hairline border, no extra shadow. */
-const PANEL = "rounded-card border border-line bg-surface p-4";
-
 const SLOTS = ["asap", "morning", "lunch", "evening", "dinner"] as const;
 
-export function Checkout({ address, name, onlineEnabled }: { address: string | null; name: string | null; onlineEnabled: boolean }) {
-  const router = useRouter();
+/** Keeps the last content clear of the pinned action bar (the template only knows about server-rendered actions). */
+export function StickyClearance() {
+  return <div aria-hidden="true" className="h-20" />;
+}
+
+/**
+ * The one Bag (/app/cart). Two independent checkouts on one Checkout screen:
+ * the neighbourhood store (cart-store, pay on delivery / monthly bill / online)
+ * and the RUXs Store (bag-store, shipped by RUXs). Only one primary action is
+ * pinned: the local "Place order" when the local cart has items, otherwise the
+ * Store's pay button. Both carts live in browser storage, so nothing renders
+ * until both are read.
+ */
+export function Bag({
+  address,
+  name,
+  onlineEnabled,
+  storePrefill,
+}: {
+  address: string | null;
+  name: string | null;
+  onlineEnabled: boolean;
+  storePrefill: StoreCheckoutPrefill;
+}) {
   const cart = useCart();
-  const ready = useCartReady();
+  const cartReady = useCartReady();
+  const bag = useStoreBag();
+  const bagReady = useStoreBagReady();
+
+  if (!cartReady || !bagReady) return <SkeletonList variant="list" count={3} label="Loading your bag" />;
+
+  if (!cart && !bag) {
+    return (
+      <AppEmptyState
+        icon={ShoppingBag}
+        title="Your bag is empty"
+        body="Add meals, water or milk from a nearby store, or kits and toys from the RUXs Store."
+        action={
+          <div className="flex flex-col items-center gap-2">
+            <AppButtonLink href="/app">Explore stores</AppButtonLink>
+            <AppButtonLink href="/app/kids/shop" variant="quiet">
+              Browse the RUXs Store
+            </AppButtonLink>
+          </div>
+        }
+      />
+    );
+  }
+
+  return (
+    <>
+      {cart && bag && (
+        <Notice kind="info" title="Two checkouts">
+          Local stores and the RUXs Store deliver separately, so each part of your bag is paid for on its own.
+        </Notice>
+      )}
+      {cart && <LocalCheckout cart={cart} address={address} name={name} onlineEnabled={onlineEnabled} />}
+      {bag && <BagCheckout prefill={storePrefill} onlineEnabled={onlineEnabled} primary={!cart} />}
+      <StickyClearance />
+    </>
+  );
+}
+
+/** Radio chips for a short single choice (delivery slot). Real radios, so arrow keys work. */
+/** "Morning (7–10 am)" -> { title: "Morning", sub: "7–10 am" }. */
+function slotParts(label: string): { title: string; sub?: string } {
+  const m = /^(.*?)\s*\((.*)\)$/.exec(label);
+  return m ? { title: m[1]!, sub: m[2] } : { title: label };
+}
+
+/** The neighbourhood store's part of the Bag: items, delivery, payment, bill, and the pinned "Place order". */
+function LocalCheckout({ cart, address, name, onlineEnabled }: { cart: Cart; address: string | null; name: string | null; onlineEnabled: boolean }) {
+  const router = useRouter();
   const [clientKey] = useState(() => crypto.randomUUID());
   const [deliverOn, setDeliverOn] = useState<"today" | "tomorrow">("today");
   const [slot, setSlot] = useState<(typeof SLOTS)[number]>("asap");
@@ -37,40 +110,15 @@ export function Checkout({ address, name, onlineEnabled }: { address: string | n
   const [notes, setNotes] = useState("");
   const [pending, startTransition] = useTransition();
 
-  // The cart lives in browser storage: hold a skeleton until it is read, so a
-  // full cart never flashes the empty state first.
-  if (!ready) {
-    return (
-      <div className="px-4 pt-2">
-        <SkeletonList variant="list" count={3} label="Loading your cart" />
-      </div>
-    );
-  }
-
-  if (!cart) {
-    return (
-      <AppEmptyState
-        className="pt-16"
-        icon={ShoppingBag}
-        title="Your cart is empty"
-        body="Add meals, water or anything else from a nearby store."
-        action={
-          <Link href="/app" className={actionClass("daily", "primary")}>
-            Explore stores
-          </Link>
-        }
-      />
-    );
-  }
-
   const subtotal = cartSubtotal(cart);
   const rules = cart.pricing ?? NO_RULES;
   const bill = priceBreakup(subtotal, cart.deliveryFeePaise, rules);
   const total = bill.totalPaise;
   const belowMin = subtotal < cart.minOrderPaise;
+  const itemCount = cart.items.reduce((n, i) => n + i.qty, 0);
+  const busy = pending || paying;
 
   function submit() {
-    if (!cart) return;
     startTransition(async () => {
       const res = await placeOrder({
         clientKey,
@@ -104,168 +152,119 @@ export function Checkout({ address, name, onlineEnabled }: { address: string | n
     });
   }
 
+  const payOptions = [
+    ...(onlineEnabled ? [{ id: "online" as const, title: "Pay online", sub: "UPI, cards or netbanking" }] : []),
+    { id: "cod" as const, title: "Pay on delivery", sub: "Cash or UPI when it arrives" },
+    { id: "monthly_bill" as const, title: "Add to monthly bill", sub: "Settle with your plan bill on the 1st" },
+  ];
+
+  const summaryLines = [
+    { label: "Item total", paise: bill.itemsPaise },
+    ...(bill.discountPaise > 0 ? [{ label: `Store discount${rules.discountBps ? ` (${percentLabel(rules.discountBps)})` : ""}`, paise: -bill.discountPaise }] : []),
+    ...(bill.gstPaise > 0 && !rules.pricesIncludeGst ? [{ label: `GST${rules.gstBps ? ` ${percentLabel(rules.gstBps)}` : ""}`, paise: bill.gstPaise }] : []),
+    { label: "Delivery fee", paise: bill.deliveryFeePaise, freeLabel: "Free" },
+  ];
+  const summaryNote = [
+    bill.gstPaise > 0 && rules.pricesIncludeGst ? `Prices include GST of ${formatINR(bill.gstPaise)}.` : null,
+    paymentMode === "online" && bill.commissionPaise > 0 ? `Includes a RUXs fee of ${formatINR(bill.commissionPaise)}, paid by the store. You don't pay extra.` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <div className="space-y-4 px-4 pb-44">
-      <section className={PANEL}>
-        <Link
-          href={`/app/store/${cart.vendorSlug}`}
-          className="inline-flex min-h-11 items-center rounded-control text-[15px] font-semibold text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          {cart.vendorName}
-        </Link>
-        <ul className="mt-1 divide-y divide-line">
+    <Section title={cart.vendorName} lead="Local store · delivered by the store" href={`/app/store/${cart.vendorSlug}`} linkLabel="Add items">
+      <div className="space-y-6">
+        <ListGroup label={`Items from ${cart.vendorName}`}>
           {cart.items.map((item) => (
-            <li key={item.productId} className="flex items-center gap-3 py-3">
-              <VegMark isVeg={item.isVeg} />
+            <li key={item.productId} className="flex gap-3 px-4 py-3">
+              {/* Same line grammar as the RUXs Store lines below: name and line total, unit price, stepper. */}
+              <span className="mt-1 shrink-0">
+                <VegMark isVeg={item.isVeg} />
+              </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-medium text-ink">{item.name}</p>
-                <p className="text-[13px] font-semibold text-ink tabular-nums">{formatINR(item.unitPricePaise * item.qty)}</p>
-              </div>
-              <div className="flex h-11 shrink-0 items-center rounded-control border border-accent/30 text-accent">
-                <button
-                  type="button"
-                  aria-label={`Remove one ${item.name}`}
-                  className="flex h-full w-10 items-center justify-center rounded-l-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-                  onClick={() => cartActions.setQty(item.productId, item.qty - 1)}
-                >
-                  <Minus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-                </button>
-                <span className="w-6 text-center text-[15px] font-bold tabular-nums" aria-live="polite">{item.qty}</span>
-                <button
-                  type="button"
-                  aria-label={`Add one ${item.name}`}
-                  className="flex h-full w-10 items-center justify-center rounded-r-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
-                  disabled={item.qty >= 20}
-                  onClick={() => cartActions.setQty(item.productId, item.qty + 1)}
-                >
-                  <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-                </button>
+                <div className="flex items-start justify-between gap-3">
+                  <p className="line-clamp-2 text-ui-body font-semibold text-ink">{item.name}</p>
+                  <p className="shrink-0 text-ui-body font-semibold tabular-nums text-ink">{formatINR(item.unitPricePaise * item.qty)}</p>
+                </div>
+                <p className="text-ui-caption tabular-nums text-muted">{formatINR(item.unitPricePaise)} each</p>
+                <div className="mt-2">
+                  <QuantityStepper value={item.qty} max={20} label={item.name} onChange={(n) => cartActions.setQty(item.productId, n)} />
+                </div>
               </div>
             </li>
           ))}
-        </ul>
-        <label className="mt-2 block">
-          <span className="sr-only">Note for the store</span>
-          <input
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            maxLength={300}
-            placeholder="Note for the store (optional)"
-            className="h-12 w-full rounded-control bg-app-canvas px-3.5 text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          />
-        </label>
-      </section>
+        </ListGroup>
 
-      <section className={PANEL}>
-        <h2 className="text-[15px] font-semibold text-ink">When</h2>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {(["today", "tomorrow"] as const).map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setDeliverOn(d)}
-              aria-pressed={deliverOn === d}
-              className={
-                "h-11 rounded-control border text-[15px] font-semibold capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
-                (deliverOn === d ? "border-ink bg-ink text-white" : "border-line bg-surface text-ink hover:border-ink/30")
-              }
-            >
-              {d}
-            </button>
-          ))}
-        </div>
-        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-          {SLOTS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setSlot(s)}
-              aria-pressed={slot === s}
-              className={
-                "min-h-11 shrink-0 rounded-full border px-4 text-[15px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
-                (slot === s ? "border-ink bg-ink text-white" : "border-line text-ink hover:border-ink/30")
-              }
-            >
-              {SLOT_LABEL[s]}
-            </button>
-          ))}
-        </div>
-      </section>
+        <AppField label="Note for the store" htmlFor="cart-note" optional>
+          <input id="cart-note" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={300} placeholder="Less spicy, ring the bell twice…" className={inputClass()} />
+        </AppField>
 
-      <section className={PANEL}>
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex gap-3">
-            <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
-            <div>
-              <h2 className="text-[15px] font-semibold text-ink">{name ? `Deliver to ${name}` : "Deliver to"}</h2>
-              <p className="mt-0.5 text-[15px] text-muted">{address ?? "No address saved yet"}</p>
+        <Section title="Where" level={3}>
+          <ListGroup label="Delivery address">
+            <ListRow
+              icon={MapPin}
+              title={name ? `Deliver to ${name}` : "Deliver to"}
+              sub={address ?? "No address saved yet"}
+              href="/app/account?next=/app/cart"
+              chevron={false}
+              trailing={<span className="text-ui-body font-semibold text-accent">{address ? "Change" : "Add"}</span>}
+            />
+          </ListGroup>
+        </Section>
+
+        <Section title="When" level={3}>
+          <fieldset className="space-y-2">
+            <legend className="text-ui-caption font-semibold text-muted">Day</legend>
+            <div className="grid grid-cols-2 gap-3">
+              {(["today", "tomorrow"] as const).map((d) => (
+                <ChoiceCard key={d} name="cart-day" value={d} title={d === "today" ? "Today" : "Tomorrow"} checked={deliverOn === d} onChange={() => setDeliverOn(d)} />
+              ))}
             </div>
-          </div>
-          <Link
-            href="/app/account?next=/app/cart"
-            className="-my-2 inline-flex min-h-11 shrink-0 items-center rounded-control px-1 text-[15px] font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            {address ? "Change" : "Add"}
-          </Link>
-        </div>
-      </section>
+          </fieldset>
+          <fieldset className="space-y-2 pt-2">
+            <legend className="text-ui-caption font-semibold text-muted">Time</legend>
+            <div className="grid grid-cols-2 gap-3">
+              {SLOTS.map((s) => {
+                const { title, sub } = slotParts(SLOT_LABEL[s] ?? s);
+                return (
+                  <div key={s} className={s === "asap" ? "col-span-2" : undefined}>
+                    <ChoiceCard name="cart-slot" value={s} title={title} sub={sub} checked={slot === s} onChange={() => setSlot(s)} />
+                  </div>
+                );
+              })}
+            </div>
+          </fieldset>
+        </Section>
 
-      <section className={PANEL}>
-        <h2 id="checkout-payment" className="text-[15px] font-semibold text-ink">Payment</h2>
-        <div className="mt-3 space-y-2" role="radiogroup" aria-labelledby="checkout-payment">
-          {[
-            ...(onlineEnabled
-              ? [{ id: "online" as const, title: "Pay online", text: "UPI, cards or netbanking", Icon: CreditCard }]
-              : []),
-            { id: "cod" as const, title: "Pay on delivery", text: "Cash or UPI when it arrives", Icon: Wallet },
-            { id: "monthly_bill" as const, title: "Add to monthly bill", text: "Settle with your plan bill on the 1st", Icon: ReceiptIndianRupee },
-          ].map(({ id, title, text, Icon }) => (
-            <label key={id} className={"flex min-h-14 cursor-pointer items-center gap-3 rounded-control border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent " + (paymentMode === id ? "border-ink" : "border-line hover:border-ink/30")}>
-              <input type="radio" name="payment" className="sr-only" checked={paymentMode === id} onChange={() => setPaymentMode(id)} />
-              <Icon className="h-5 w-5 text-muted" aria-hidden="true" />
-              <span className="flex-1">
-                <span className="block text-[15px] font-semibold text-ink">{title}</span>
-                <span className="block text-[13px] text-muted">{text}</span>
-              </span>
-              <span className={"h-5 w-5 rounded-full border-2 " + (paymentMode === id ? "border-[6px] border-ink" : "border-muted/50")} aria-hidden="true" />
-            </label>
-          ))}
-        </div>
-      </section>
+        <Section title="How to pay" level={3}>
+          <fieldset className="space-y-3">
+            <legend className="sr-only">How to pay</legend>
+            {payOptions.map((o) => (
+              <ChoiceCard key={o.id} name="cart-payment" value={o.id} title={o.title} sub={o.sub} checked={paymentMode === o.id} onChange={() => setPaymentMode(o.id)} />
+            ))}
+          </fieldset>
+        </Section>
 
-      <section className={PANEL}>
-        <h2 className="text-[15px] font-semibold text-ink">Bill details</h2>
-        <div className="mt-3">
-          <PriceBreakupList breakup={bill} gstBps={rules.gstBps} gstIncluded={rules.pricesIncludeGst} discountBps={rules.discountBps} showFee={paymentMode === "online"} />
-        </div>
+        <SummaryList lines={summaryLines} totalLabel="To pay" totalPaise={total} note={summaryNote || undefined} />
         {belowMin && (
-          <p className="mt-3 text-[13px] font-medium text-warn tabular-nums">
-            Minimum order is {formatINR(cart.minOrderPaise)}. Add {formatINR(cart.minOrderPaise - subtotal)} more.
-          </p>
+          <Notice kind="warn" title={`Minimum order is ${formatINR(cart.minOrderPaise)}`}>
+            Add {formatINR(cart.minOrderPaise - subtotal)} more from {cart.vendorName} to place this order.
+          </Notice>
         )}
-      </section>
+      </div>
 
       <StickyActionBar>
-        <p className="min-w-0 leading-tight">
-          <span className="block text-[17px] font-bold text-ink tabular-nums">{formatINR(total)}</span>
-          <span className="block text-[13px] text-muted">Total</span>
-        </p>
+        <ActionSummary caption={`${itemCount} ${itemCount === 1 ? "item" : "items"} · to pay`} value={formatINR(total)} />
         {address ? (
-          <button
-            type="button"
-            disabled={pending || paying || belowMin}
-            onClick={submit}
-            aria-busy={pending || paying}
-            className={actionClass("daily", "primary", "ml-auto min-w-0 flex-1")}
-          >
-            {pending || paying ? "Placing order…" : paymentMode === "online" ? "Pay & place order" : "Place order"}
-          </button>
+          <AppButton disabled={belowMin} pending={busy} onClick={submit} className="shrink-0">
+            {busy ? "Placing order…" : paymentMode === "online" ? "Pay and order" : "Place order"}
+          </AppButton>
         ) : (
-          <Link href="/app/account?next=/app/cart" className={actionClass("daily", "primary", "ml-auto min-w-0 flex-1")}>
+          <AppButtonLink href="/app/account?next=/app/cart" icon={MapPin} className="shrink-0">
             Add address
-          </Link>
+          </AppButtonLink>
         )}
       </StickyActionBar>
-    </div>
+    </Section>
   );
 }

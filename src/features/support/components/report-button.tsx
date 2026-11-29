@@ -22,8 +22,8 @@ export function ReportReviewButton({
       modalTitle="Report this review"
       triggerVariant="compact"
       triggerText="Report"
-      triggerIcon={<Flag className="h-3 w-3" aria-hidden="true" />}
-      triggerClassName="inline-flex min-h-8 items-center gap-1 text-[11px] font-medium text-muted transition-colors hover:text-bad"
+      triggerIcon={<Flag className="h-3.5 w-3.5" aria-hidden="true" />}
+      triggerClassName="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-ui-control px-2 text-ui-caption font-medium text-muted transition-colors duration-150 hover:text-bad focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     />
   );
 }
@@ -45,7 +45,7 @@ export function ReportStoreButton({
       triggerVariant="compact"
       triggerText="Report store"
       triggerIcon={<Flag className="h-3.5 w-3.5" aria-hidden="true" />}
-      triggerClassName="inline-flex min-h-10 items-center gap-1.5 text-xs text-muted transition-colors hover:text-bad"
+      triggerClassName="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-ui-control px-2 text-ui-caption font-medium text-muted transition-colors duration-150 hover:text-bad focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     />
   );
 }
@@ -54,7 +54,7 @@ export function RaiseDisputeButton({
   orderId,
   vendorId,
   vendorName,
-  label = "Dispute / Problem with Order",
+  label = "Report a problem",
   variant = "button",
   className,
 }: {
@@ -75,7 +75,7 @@ export function RaiseDisputeButton({
       triggerVariant={variant}
       triggerText={label}
       triggerClassName={className}
-      triggerIcon={<ShieldAlert className="h-4 w-4 text-accent" aria-hidden="true" />}
+      triggerIcon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
     />
   );
 }

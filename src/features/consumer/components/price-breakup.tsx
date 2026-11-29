@@ -20,9 +20,9 @@ export function PriceBreakupList({
   showFee?: boolean;
   totalLabel?: string;
 }) {
-  const row = "flex justify-between gap-4 text-muted";
+  const row = "flex items-baseline justify-between gap-4 text-muted";
   return (
-    <dl className="space-y-2 text-[15px]">
+    <dl className="space-y-2 text-ui-body">
       <div className={row}>
         <dt>Item total</dt>
         <dd className="tabular-nums">{formatINR(breakup.itemsPaise)}</dd>
@@ -46,12 +46,12 @@ export function PriceBreakupList({
         <dt>Delivery fee</dt>
         <dd className="tabular-nums">{breakup.deliveryFeePaise === 0 ? "Free" : formatINR(breakup.deliveryFeePaise)}</dd>
       </div>
-      <div className="flex justify-between border-t border-dashed border-line pt-2 text-[15px] font-semibold text-ink">
+      <div className="flex items-baseline justify-between border-t border-line pt-3 font-semibold text-ink">
         <dt>{totalLabel}</dt>
-        <dd className="tabular-nums">{formatINR(breakup.totalPaise)}</dd>
+        <dd className="text-ui-title font-bold tabular-nums">{formatINR(breakup.totalPaise)}</dd>
       </div>
       {showFee && breakup.commissionPaise > 0 && (
-        <p className="pt-1 text-[13px] text-muted">
+        <p className="pt-1 text-ui-caption text-muted">
           Includes a RUXs fee of {formatINR(breakup.commissionPaise)}, paid by the store. You don&apos;t pay extra.
         </p>
       )}

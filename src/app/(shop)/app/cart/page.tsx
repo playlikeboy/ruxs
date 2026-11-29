@@ -1,27 +1,26 @@
-import { ShoppingBag } from "lucide-react";
-import { ListGroup, ListRow } from "@/components/app-ui/list-row";
+import { CheckoutScreen } from "@/components/app-ui/screen";
 import { ScreenHeader } from "@/components/app-ui/screen-header";
 import { getMyProfile } from "@/features/consumer/queries";
-import { Checkout } from "@/features/consumer/components/checkout";
+import { getMyStoreCheckoutPrefill } from "@/features/store/queries";
+import { Bag } from "@/features/consumer/components/checkout";
 import { razorpayKeyId } from "@/lib/razorpay";
 
-export const metadata = { title: "Cart" };
+export const metadata = { title: "Bag" };
 
-export default async function CartPage() {
-  const { profile } = await getMyProfile();
+/**
+ * The one Bag: Checkout template with a large header. The local-store cart and
+ * the RUXs Store bag each check out on their own (features/consumer/components/checkout.tsx).
+ */
+export default async function BagPage() {
+  // Store prefill: last store order first, else the saved RUXs profile; the device's last-used address wins in the browser.
+  const [{ profile }, storePrefill] = await Promise.all([getMyProfile(), getMyStoreCheckoutPrefill()]);
   const address = profile
     ? [profile.flat, profile.tower && `Tower ${profile.tower}`, profile.society, profile.area].filter(Boolean).join(", ")
     : null;
 
   return (
-    <div className="min-h-dvh">
-      <ScreenHeader size="large" title="Cart" />
-      <div className="px-4 pb-4 pt-2">
-        <ListGroup label="RUXs Store">
-          <ListRow icon={ShoppingBag} title="RUXs Store bag" sub="Kits and toys from the Store" href="/app/kids/shop/bag" />
-        </ListGroup>
-      </div>
-      <Checkout address={address} name={profile?.name ?? null} onlineEnabled={!!razorpayKeyId()} />
-    </div>
+    <CheckoutScreen header={<ScreenHeader size="large" title="Bag" />}>
+      <Bag address={address} name={profile?.name ?? null} onlineEnabled={!!razorpayKeyId()} storePrefill={storePrefill} />
+    </CheckoutScreen>
   );
 }

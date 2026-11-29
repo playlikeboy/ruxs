@@ -1,14 +1,9 @@
-"use client";
-
-import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { ChevronDown, Ticket } from "lucide-react";
 import { ListGroup, ListRow } from "@/components/app-ui/list-row";
+import { Section } from "@/components/app-ui/section";
 import { Pill } from "@/components/app-ui/pill";
 import { PriceTag } from "@/components/app-ui/price-tag";
 import { AppEmptyState } from "@/components/app-ui/empty-state";
-import { actionClass } from "@/components/app-ui/tone";
-import { purchasePassAction } from "../actions";
 
 const validFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
@@ -37,125 +32,93 @@ interface PurchasedPass {
   };
 }
 
-export function PassesManager({
-  availablePasses,
-  purchasedPasses,
-  isLoggedIn,
-}: {
-  availablePasses: AvailablePass[];
-  purchasedPasses: PurchasedPass[];
-  isLoggedIn: boolean;
-}) {
-  const router = useRouter();
-  const [purchasingId, setPurchasingId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
-
-  const handlePurchase = async (passId: string) => {
-    if (!isLoggedIn) {
-      router.push(`/sign-in?next=/app/kids/passes`);
-      return;
-    }
-
-    setError(null);
-    setSuccessMsg(null);
-    setPurchasingId(passId);
-
-    try {
-      const res = await purchasePassAction({ passId });
-
-      setPurchasingId(null);
-      if (!res.ok) {
-        setError(res.error);
-      } else {
-        setSuccessMsg("Pass added. Your credits are ready to use.");
-        router.refresh();
-      }
-    } catch {
-      setPurchasingId(null);
-      setError("Could not reach RUXs. Check your connection and try again.");
-    }
-  };
-
-  const buyVariant = availablePasses.length > 1 ? "secondary" : "primary";
+/** Your active passes (sessions left), then passes on offer, then used or expired ones. */
+export function PassesManager({ availablePasses, purchasedPasses }: { availablePasses: AvailablePass[]; purchasedPasses: PurchasedPass[]; isLoggedIn: boolean }) {
+  const now = new Date();
+  const rows = purchasedPasses.map((p) => {
+    const expires = new Date(p.purchase.validUntil);
+    const expired = expires < now;
+    return { ...p, expires, expired, usable: !expired && p.purchase.remainingCredits > 0 };
+  });
+  const active = rows.filter((r) => r.usable);
+  const past = rows.filter((r) => !r.usable);
 
   return (
-    <div className="space-y-8">
-      {error && (
-        <p role="alert" className="text-[15px] font-semibold text-bad">
-          {error}
-        </p>
-      )}
-      {successMsg && (
-        <p role="status" className="text-[15px] font-semibold text-good">
-          {successMsg}
-        </p>
-      )}
-
-      {purchasedPasses.length > 0 && (
-        <section aria-labelledby="passes-mine" className="space-y-3">
-          <h2 id="passes-mine" className="font-kids text-[17px] font-semibold text-kids-ink">Your passes</h2>
+    <>
+      {active.length > 0 && (
+        <Section title="Your passes" tone="kids">
           <ListGroup tone="kids" label="Your passes">
-            {purchasedPasses.map(({ purchase, pass }) => {
-              const expiresDate = new Date(purchase.validUntil);
-              const isExpired = expiresDate < new Date();
-              const usable = !isExpired && purchase.remainingCredits > 0;
-              return (
-                <ListRow
-                  key={purchase.id}
-                  tone="kids"
-                  icon={Ticket}
-                  title={pass.name}
-                  sub={`${purchase.remainingCredits} credits left · ${isExpired ? "Expired" : "Valid until"} ${validFmt.format(expiresDate)}`}
-                  href={usable ? "/app/kids/workshops" : undefined}
-                  trailing={<Pill tone={isExpired ? "neutral" : "good"}>{isExpired ? "Expired" : "Active"}</Pill>}
-                />
-              );
-            })}
+            {active.map(({ purchase, pass, expires }) => (
+              <ListRow
+                key={purchase.id}
+                tone="kids"
+                icon={Ticket}
+                title={pass.name}
+                status={
+                  <Pill tone="good">
+                    <span className="tabular-nums">{`${purchase.remainingCredits} ${purchase.remainingCredits === 1 ? "session" : "sessions"} left`}</span>
+                  </Pill>
+                }
+                sub={`Until ${validFmt.format(expires)}`}
+                href="/app/kids/workshops"
+              />
+            ))}
           </ListGroup>
-        </section>
+        </Section>
       )}
 
-      <section aria-labelledby="passes-available" className="space-y-3">
-        <h2 id="passes-available" className="font-kids text-[17px] font-semibold text-kids-ink">Holiday and weekend passes</h2>
+      <Section title="Passes on offer" tone="kids" href="/app/kids/activities" linkLabel="Book a class">
         {availablePasses.length === 0 ? (
-          <AppEmptyState tone="kids" framed icon={Ticket} title="No passes right now" body="New passes appear here when providers add them." />
+          <AppEmptyState tone="kids" framed size="compact" icon={Ticket} title="No passes right now" body="Holiday and weekend passes appear here when teachers add them." />
         ) : (
           <ul role="list" className="space-y-3">
             {availablePasses.map((pass) => (
-              <li key={pass.id} className="rounded-[20px] border border-kids-ink/10 bg-white p-4">
+              <li key={pass.id} className="rounded-ui-kids border border-kids-line bg-white p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="text-[15px] font-semibold text-kids-ink">{pass.name}</h3>
-                    <p className="text-[13px] tabular-nums text-kids-ink/75">
+                    <h3 className="font-kids text-ui-body font-semibold text-kids-ink">{pass.name}</h3>
+                    <p className="text-ui-caption tabular-nums text-kids-muted">
                       {pass.creditsTotal} {pass.creditsTotal === 1 ? "session" : "sessions"} · valid {pass.validityDays} days
                     </p>
                   </div>
                   <PriceTag paise={pass.pricePaise} size="md" tone="kids" className="shrink-0" />
                 </div>
-                {pass.description && <p className="mt-2 line-clamp-2 text-[15px] text-kids-ink/75">{pass.description}</p>}
+                {pass.description && <p className="mt-2 line-clamp-2 text-ui-body text-kids-muted">{pass.description}</p>}
                 {pass.terms && (
-                  <details className="group mt-2">
-                    <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-control text-[15px] font-semibold text-kids-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink [&::-webkit-details-marker]:hidden">
+                  <details className="group mt-1">
+                    <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-ui-control text-ui-body font-semibold text-kids-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink [&::-webkit-details-marker]:hidden">
                       Terms
-                      <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+                      <ChevronDown className="h-4 w-4 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
                     </summary>
-                    <p className="pb-1 text-[15px] leading-relaxed text-kids-ink/75">{pass.terms}</p>
+                    <p className="pb-1 text-ui-body text-kids-muted">{pass.terms}</p>
                   </details>
                 )}
-                <button
-                  type="button"
-                  disabled={purchasingId === pass.id}
-                  onClick={() => handlePurchase(pass.id)}
-                  className={actionClass("kids", buyVariant, "mt-3 w-full")}
-                >
-                  {purchasingId === pass.id ? "Checking…" : "Coming soon"}
-                </button>
+                <p className="mt-3 flex flex-wrap items-center gap-2 border-t border-kids-line pt-3 text-ui-caption text-kids-muted">
+                  <Pill tone="neutral">Coming soon</Pill>
+                  <span>Book single sessions for now.</span>
+                </p>
               </li>
             ))}
           </ul>
         )}
-      </section>
-    </div>
+      </Section>
+
+      {past.length > 0 && (
+        <Section title="Used or expired" tone="kids">
+          <ListGroup tone="kids" label="Used or expired passes">
+            {past.map(({ purchase, pass, expires, expired }) => (
+              <ListRow
+                key={purchase.id}
+                tone="kids"
+                icon={Ticket}
+                title={pass.name}
+                status={<Pill tone="neutral">{expired ? "Expired" : "Used up"}</Pill>}
+                sub={`${expired ? "Ended" : "Until"} ${validFmt.format(expires)}`}
+              />
+            ))}
+          </ListGroup>
+        </Section>
+      )}
+    </>
   );
 }

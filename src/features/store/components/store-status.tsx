@@ -1,20 +1,30 @@
-import { cn } from "@/components/ui/cn";
+import { Pill, type PillTone } from "@/components/app-ui/pill";
 import { STORE_PAYMENT_STATUS_LABELS } from "@/core/store";
 import type { StoreOrderStatus, StorePaymentMode, StorePaymentStatus } from "@/features/store/types";
 
-const TONE: Record<StoreOrderStatus, string> = {
-  awaiting_payment: "bg-kids-sunny/60 text-warn",
-  placed: "bg-kids-sky/60 text-kids-ink",
-  packed: "bg-kids-sky/60 text-kids-ink",
-  out_for_delivery: "bg-kids-peach/70 text-kids-ink",
-  delivered: "bg-kids-mint/70 text-good",
-  cancelled: "bg-bad/10 text-bad",
-  returned: "bg-kids-ink/[0.06] text-kids-ink/75",
+/** Order status -> Pill tone (docs/APP_DESIGN_SYSTEM.md §2.1 status table). */
+export const STORE_STATUS_TONE: Record<StoreOrderStatus, PillTone> = {
+  awaiting_payment: "warn",
+  placed: "info",
+  packed: "info",
+  out_for_delivery: "info",
+  delivered: "good",
+  cancelled: "bad",
+  returned: "neutral",
 };
+
+/** Statuses still moving towards the door; everything else is "Past". */
+export function isActiveStoreOrder(status: StoreOrderStatus): boolean {
+  return status === "awaiting_payment" || status === "placed" || status === "packed" || status === "out_for_delivery";
+}
 
 /** Order status as word plus colour. */
 export function StoreStatusPill({ status, label, className }: { status: StoreOrderStatus; label: string; className?: string }) {
-  return <span className={cn("inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[13px] font-semibold leading-5", TONE[status], className)}>{label}</span>;
+  return (
+    <Pill tone={STORE_STATUS_TONE[status]} className={className}>
+      {label}
+    </Pill>
+  );
 }
 
 /** "Paid online", "Pay on delivery", "Refund due"… */

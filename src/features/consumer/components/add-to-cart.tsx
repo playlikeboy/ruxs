@@ -2,14 +2,15 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Minus, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
   cartActions,
   useCart,
   type CartItem,
   type StoreInfo,
 } from "./cart-store";
-import { actionClass } from "@/components/app-ui/tone";
+import { AppButton } from "@/components/app-ui/button";
+import { QuantityStepper } from "@/components/app-ui/quantity-stepper";
 
 export function AddToCart({
   store,
@@ -45,49 +46,25 @@ export function AddToCart({
       : 0;
 
   if (disabled) {
-    return (
-      <span className="inline-flex h-11 w-24 items-center justify-center rounded-control border border-line bg-app-canvas text-[13px] font-semibold text-muted">
-        Unavailable
-      </span>
-    );
+    return <span className="inline-flex min-h-11 items-center text-ui-caption font-semibold text-muted">Unavailable</span>;
   }
 
   return (
     <>
       {qty === 0 ? (
-        <button
-          type="button"
+        <AppButton
+          variant="secondary"
+          size="sm"
+          icon={Plus}
           onClick={() => {
             if (!cartActions.add(store, item)) setAskReplace(true);
           }}
-          aria-label={`Add ${item.name} to cart`}
-          className="h-11 w-24 rounded-control border border-accent/30 bg-surface text-[15px] font-semibold text-accent transition-colors hover:bg-brand-peach/40 active:scale-95 motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          aria-label={`Add ${item.name} to bag`}
         >
           Add
-        </button>
+        </AppButton>
       ) : (
-        <div className="flex h-11 w-24 items-center justify-between rounded-control bg-accent text-white">
-          <button
-            type="button"
-            aria-label={`Remove one ${item.name}`}
-            onClick={() => cartActions.setQty(item.productId, qty - 1)}
-            className="flex h-full w-9 items-center justify-center rounded-l-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
-          >
-            <Minus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-          </button>
-          <span className="text-[15px] font-bold tabular-nums" aria-live="polite">
-            {qty}
-          </span>
-          <button
-            type="button"
-            aria-label={`Add one ${item.name}`}
-            onClick={() => cartActions.setQty(item.productId, qty + 1)}
-            disabled={qty >= 20}
-            className="flex h-full w-9 items-center justify-center rounded-r-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-          </button>
-        </div>
+        <QuantityStepper value={qty} max={20} label={item.name} onChange={(next) => cartActions.setQty(item.productId, next)} />
       )}
 
       {askReplace &&
@@ -103,36 +80,26 @@ export function AddToCart({
               aria-modal="true"
               aria-labelledby={`${dialogId}-title`}
               aria-describedby={`${dialogId}-text`}
-              className="w-full max-w-md rounded-t-[20px] bg-surface p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-              <h2
-                id={`${dialogId}-title`}
-                className="text-[17px] font-semibold text-ink"
-              >
-                Start a new cart?
+              className="w-full max-w-md rounded-t-ui-sheet bg-surface p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-ui-float"
+            >
+              <h2 id={`${dialogId}-title`} className="text-ui-title text-ink">
+                Start a new bag?
               </h2>
-              <p id={`${dialogId}-text`} className="mt-1.5 text-[15px] text-muted">
-                Your cart has items from {cart?.vendorName}. Each order comes
-                from one store, so adding this clears them.
+              <p id={`${dialogId}-text`} className="mt-1.5 text-ui-body text-muted">
+                Your bag has items from {cart?.vendorName}. Each order comes from one store, so adding this clears them.
               </p>
               <div className="mt-5 grid grid-cols-2 gap-3">
-                <button
-                  ref={keepRef}
-                  type="button"
-                  onClick={() => setAskReplace(false)}
-                  className={actionClass("daily", "secondary")}
-                >
-                  Keep cart
-                </button>
-                <button
-                  type="button"
+                <AppButton ref={keepRef} variant="secondary" onClick={() => setAskReplace(false)}>
+                  Keep bag
+                </AppButton>
+                <AppButton
                   onClick={() => {
                     cartActions.add(store, item, true);
                     setAskReplace(false);
                   }}
-                  className={actionClass("daily", "primary")}
                 >
                   Start new
-                </button>
+                </AppButton>
               </div>
             </div>
           </div>,

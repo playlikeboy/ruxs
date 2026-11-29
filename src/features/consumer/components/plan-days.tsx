@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { Lock } from "lucide-react";
 import { endMySubscription, setMyDay } from "@/features/consumer/actions";
 
 export interface PlanDay {
@@ -31,32 +32,36 @@ export function PlanDays({ subscriptionId, days }: { subscriptionId: string; day
   }
 
   return (
-    <div className="-mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <ul role="list" aria-label="Next 7 days" className="-mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {days.map((d) => {
         const on = d.scheduled && !d.skipped;
         return (
-          <button
-            key={d.date}
-            type="button"
-            disabled={pending || !d.scheduled || d.locked}
-            onClick={() => change(d.date, d.skipped ? "deliver" : "skip")}
-            aria-label={`${d.weekday} ${d.dayNum}: ${!d.scheduled ? "no delivery" : d.locked ? (on ? "delivering, changes closed" : "skipped, changes closed") : d.skipped ? "skipped, tap to restore" : "delivering, tap to skip"}`}
-            className={
-              "flex w-[60px] shrink-0 flex-col items-center rounded-control border py-2 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-95 disabled:active:scale-100 motion-reduce:transform-none " +
-              (!d.scheduled
-                ? "border-dashed border-line text-muted/60"
-                : on
-                  ? "border-good/30 bg-mint text-good"
-                  : "border-bad/20 bg-blush text-bad")
-            }
-          >
-            <span className="text-[13px] font-semibold">{d.weekday}</span>
-            <span className="text-[17px] font-semibold tabular-nums text-ink">{d.dayNum}</span>
-            <span className="text-[13px] font-semibold">{!d.scheduled ? "—" : d.locked ? "Locked" : on ? "On" : "Skip"}</span>
-          </button>
+          <li key={d.date} className="shrink-0">
+            <button
+              type="button"
+              disabled={pending || !d.scheduled || d.locked}
+              onClick={() => change(d.date, d.skipped ? "deliver" : "skip")}
+              aria-label={`${d.weekday} ${d.dayNum}: ${!d.scheduled ? "no delivery" : d.locked ? (on ? "delivering, changes closed" : "off, changes closed") : d.skipped ? "off, tap to restore" : "delivering, tap to skip"}`}
+              className={
+                "flex w-14 flex-col items-center gap-0.5 rounded-ui-control border py-2 transition-[background-color,border-color,transform] duration-150 ease-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] disabled:active:scale-100 motion-reduce:transform-none " +
+                (!d.scheduled
+                  ? "border-dashed border-line bg-transparent text-muted"
+                  : on
+                    ? "border-line bg-surface text-good hover:border-ink/30"
+                    : "border-bad/25 bg-bad/10 text-bad")
+              }
+            >
+              <span className="text-ui-caption font-semibold capitalize">{d.weekday}</span>
+              <span className={"text-ui-title tabular-nums " + (d.scheduled ? "text-ink" : "text-muted")}>{d.dayNum}</span>
+              <span className="inline-flex items-center gap-0.5 text-ui-caption font-semibold">
+                {d.scheduled && d.locked && <Lock className="h-3 w-3" aria-hidden="true" />}
+                {!d.scheduled ? "None" : on ? "On" : "Off"}
+              </span>
+            </button>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 
@@ -78,7 +83,8 @@ export function EndPlanButton({ subscriptionId }: { subscriptionId: string }) {
           }
         });
       }}
-      className="-mr-2 inline-flex min-h-11 items-center rounded-control px-2 text-[13px] font-semibold text-muted underline-offset-4 hover:text-bad hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+      aria-busy={pending || undefined}
+      className="-mr-2 inline-flex min-h-11 shrink-0 items-center rounded-ui-control px-2 text-ui-body font-semibold text-bad transition-colors duration-150 hover:bg-bad/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
     >
       {pending ? "Ending…" : "End plan"}
     </button>

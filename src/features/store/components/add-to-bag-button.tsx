@@ -1,92 +1,68 @@
 "use client";
 
-import Link from "next/link";
-import { Minus, Plus, ShoppingBag } from "lucide-react";
+import { Plus, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/components/ui/cn";
+import { AppButton, AppButtonLink } from "@/components/app-ui/button";
+import { QuantityStepper } from "@/components/app-ui/quantity-stepper";
+import { formatINR } from "@/core/money";
 import { bagActions, bagQty, useStoreBag, type BagItem } from "./bag-store";
-
-const stepBtn =
-  "flex h-full w-11 items-center justify-center rounded-full transition-colors hover:bg-white/15 active:scale-95 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink";
 
 /**
  * Add a RUXs Store product to the bag, then a − qty + stepper once it is in.
- * `size="lg"` is the full-width button on the product page.
+ * - `size="sm"`: a full-width secondary "Add" inside a product tile.
+ * - `size="lg"`: the product page's one primary action, "Add to bag · ₹N",
+ *   then the stepper plus "View bag" (to the one Bag at /app/cart).
  */
 export function AddToBagButton({ item, size = "sm" }: { item: Omit<BagItem, "qty">; size?: "sm" | "lg" }) {
   const qty = bagQty(useStoreBag(), item.productId);
-  const soldOut = item.maxQty <= 0;
   const lg = size === "lg";
 
-  if (soldOut) {
+  if (item.maxQty <= 0) {
+    // Tiles already say "Out of stock" in their pill; only the product page needs a (disabled) button.
+    if (!lg) return null;
     return (
-      <span
-        className={cn(
-          "inline-flex items-center justify-center rounded-full border border-kids-ink/15 bg-kids-ink/[0.04] font-semibold text-kids-ink/60",
-          lg ? "min-h-12 w-full px-5 text-[15px]" : "min-h-11 px-4 text-[15px]"
-        )}
-      >
+      <AppButton tone="kids" variant="secondary" block disabled>
         Out of stock
-      </span>
+      </AppButton>
     );
   }
 
+  function add() {
+    if (!bagActions.add(item)) toast.error("Your bag is full. Check out or remove an item first.");
+    else if (lg) toast.success("Added to bag");
+  }
+
   if (qty === 0) {
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          if (!bagActions.add(item)) toast.error("Your bag is full. Check out or remove an item first.");
-          else if (lg) toast.success("Added to bag");
-        }}
-        aria-label={lg ? undefined : `Add ${item.name} to bag`}
-        className={cn(
-          "inline-flex items-center justify-center gap-1.5 rounded-full bg-kids-ink font-semibold text-white transition hover:bg-kids-ink/90 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink",
-          lg ? "min-h-12 w-full px-5 text-[15px]" : "min-h-11 px-4 text-[15px]"
-        )}
-      >
-        {lg ? <ShoppingBag className="h-4 w-4" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
-        {lg ? "Add to bag" : "Add"}
-      </button>
+    return lg ? (
+      <AppButton tone="kids" icon={ShoppingBag} block onClick={add}>
+        Add to bag · <span className="tabular-nums">{formatINR(item.unitPricePaise)}</span>
+      </AppButton>
+    ) : (
+      <AppButton tone="kids" variant="secondary" size="sm" icon={Plus} block onClick={add} aria-label={`Add ${item.name} to bag`}>
+        Add
+      </AppButton>
     );
   }
 
   const stepper = (
-    <div
-      className={cn(
-        "flex items-center justify-between rounded-full bg-kids-ink text-white",
-        lg ? "h-12 flex-1" : "h-11 w-[7.5rem]"
-      )}
-    >
-      <button type="button" aria-label={`Remove one ${item.name}`} onClick={() => bagActions.setQty(item.productId, qty - 1)} className={stepBtn}>
-        <Minus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-      </button>
-      <span className="text-[15px] font-bold tabular-nums" aria-live="polite">
-        {qty}
-        <span className="sr-only"> in bag</span>
-      </span>
-      <button
-        type="button"
-        aria-label={`Add one ${item.name}`}
-        onClick={() => bagActions.setQty(item.productId, qty + 1)}
-        disabled={qty >= item.maxQty}
-        className={stepBtn}
-      >
-        <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-      </button>
-    </div>
+    <QuantityStepper
+      tone="kids"
+      value={qty}
+      max={item.maxQty}
+      label={item.name}
+      onChange={(n) => bagActions.setQty(item.productId, n)}
+      className={cn("justify-between", lg ? "shrink-0" : "flex w-full")}
+    />
   );
 
   if (!lg) return stepper;
   return (
-    <div className="flex w-full items-center gap-2">
+    <div className="flex w-full items-center gap-3">
       {stepper}
-      <Link
-        href="/app/kids/shop/bag"
-        className="inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-full border border-kids-ink/20 bg-white px-4 text-[15px] font-semibold text-kids-ink transition hover:border-kids-ink/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink"
-      >
-        <ShoppingBag className="h-4 w-4" aria-hidden="true" /> View bag
-      </Link>
+      <AppButtonLink tone="kids" href="/app/cart" icon={ShoppingBag} className="min-w-0 flex-1">
+        View bag
+      </AppButtonLink>
     </div>
   );
 }

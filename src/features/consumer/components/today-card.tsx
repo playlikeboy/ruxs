@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { CalendarCheck, Lock } from "lucide-react";
 import { AppIcon } from "@/components/ui/app-icon";
 import { setMyDay, skipAllToday } from "@/features/consumer/actions";
+import { clockLabel } from "@/lib/clock";
 
 export interface TodayItem {
   subscriptionId: string;
@@ -92,9 +93,9 @@ export function TodayCard({ items, today }: { items: TodayItem[]; today: string 
                 <p className="truncate text-xs text-muted">
                   {item.vendorName} ·{" "}
                   {item.locked ? (
-                    <span className="inline-flex items-center gap-0.5"><Lock className="h-3 w-3" aria-hidden="true" /> changes closed at {item.cutoffAt}</span>
+                    <span className="inline-flex items-center gap-0.5"><Lock className="h-3 w-3" aria-hidden="true" /> changes closed at {clockLabel(item.cutoffAt)}</span>
                   ) : (
-                    `change until ${item.cutoffAt}`
+                    `change until ${clockLabel(item.cutoffAt)}`
                   )}
                 </p>
               </div>

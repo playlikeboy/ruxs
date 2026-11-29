@@ -1,50 +1,31 @@
 import Link from "next/link";
 import { CoverArt } from "@/components/ui/cover-art";
+import { storeCoverTheme } from "@/features/store/cover";
 import { cn } from "@/components/ui/cn";
-import { formatINR } from "@/core/money";
+import { Pill } from "@/components/app-ui/pill";
+import { PriceTag } from "@/components/app-ui/price-tag";
+import { TONE } from "@/components/app-ui/tone";
 import type { StoreProductCard as Product, StoreStock } from "@/features/store/types";
 import { AddToBagButton } from "./add-to-bag-button";
-import { Pill } from "@/components/app-ui/pill";
 import { WishlistButton } from "./wishlist-button";
 
-/** Stock as word plus colour: "Out of stock", "Only 3 left", "In stock". */
-export function StockTag({ stock, className }: { stock: StoreStock; className?: string }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full px-2 py-0.5 text-[13px] font-semibold",
-        stock.kind === "out" && "bg-bad/10 text-bad",
-        stock.kind === "low" && "bg-kids-sunny/60 text-warn",
-        stock.kind === "in" && "bg-kids-mint/70 text-good",
-        className
-      )}
-    >
-      {stock.label}
-    </span>
-  );
+const t = TONE.kids;
+
+/** Stock as word plus colour, only when it matters ("Out of stock", "Only 3 left"). */
+export function StockPill({ stock }: { stock: StoreStock }) {
+  if (stock.maxQty <= 0) return <Pill tone="bad">Out of stock</Pill>;
+  if (stock.kind === "low") return <Pill tone="warn">{stock.label}</Pill>;
+  return null;
 }
 
-/** Price, MRP struck through and whole-percent saving. */
-export function StorePrice({ pricePaise, mrpPaise, discountPercent, size = "sm" }: { pricePaise: number; mrpPaise: number | null; discountPercent: number; size?: "sm" | "lg" }) {
-  return (
-    <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-      <span className={cn("font-bold tabular-nums text-kids-ink", size === "lg" ? "text-[22px]" : "text-[15px]")}>{formatINR(pricePaise)}</span>
-      {discountPercent > 0 && mrpPaise != null && (
-        <>
-          <span className="text-[13px] tabular-nums text-kids-ink/75 line-through">
-            <span className="sr-only">MRP </span>
-            {formatINR(mrpPaise)}
-          </span>
-          <span className="text-[13px] font-semibold tabular-nums text-good">{discountPercent}% off</span>
-        </>
-      )}
-    </p>
-  );
+/** "3–8 yrs" -> "Ages 3–8 yrs"; "All ages" stays as it is. */
+export function ageMeta(label: string): string {
+  return /age/i.test(label) ? label : `Ages ${label}`;
 }
 
-/** Product photo or the drawn kits artwork when none was uploaded. */
-export function StoreProductImage({ src, alt, className }: { src: string | null; alt: string; className?: string }) {
-  if (!src) return <CoverArt theme="kits" className={className} />;
+/** Product photo, or drawn art picked from `category` then `hint` (the name) when none was uploaded. */
+export function StoreProductImage({ src, alt, hint, category, className }: { src: string | null; alt: string; hint?: string; category?: string; className?: string }) {
+  if (!src) return <CoverArt theme={storeCoverTheme(category, hint)} className={className} />;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- admin-uploaded image host
     <img src={src} alt={alt} loading="lazy" decoding="async" className={cn("object-cover", className)} />
@@ -52,10 +33,12 @@ export function StoreProductImage({ src, alt, className }: { src: string | null;
 }
 
 /**
- * Grid card: image, age, name, price and Add. At most one pill, and only for
- * stock ("Only 3 left", "Out of stock"). The whole card links to the product;
- * Add and the heart sit above the link. Pass `wishlisted` to show the heart
- * (the wishlist page does; browse pages leave it out).
+ * The Store's product tile. Same anatomy and classes as the kit's MediaCard
+ * (square media, one stock pill, 2-line title, one meta line, price), plus a
+ * full-width Add / stepper row under the price: MediaCard's price-and-action
+ * row is too narrow at 173px for the stepper. The whole tile links to the
+ * product; Add and the heart sit above the link.
+ * Pass `wishlisted` to show the heart (the wishlist page does).
  */
 export function StoreProductCard({
   product,
@@ -68,50 +51,54 @@ export function StoreProductCard({
   refreshOnWishlistChange?: boolean;
 }) {
   const href = `/app/kids/shop/p/${product.slug}`;
-  const stockPill =
-    product.stock.maxQty <= 0 ? (
-      <Pill tone="bad">Out of stock</Pill>
-    ) : product.stock.kind === "low" ? (
-      <Pill tone="warn">{product.stock.label}</Pill>
-    ) : null;
   return (
-    <article className="group relative flex h-full flex-col overflow-hidden rounded-[20px] border border-kids-ink/10 bg-white transition-colors hover:border-kids-ink/25 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-kids-ink">
-      <div className="relative aspect-square bg-kids-cream">
-        <StoreProductImage src={product.image} alt="" className="h-full w-full" />
-        {stockPill && <span className="absolute left-2 top-2 max-w-[calc(100%-3.5rem)]">{stockPill}</span>}
+    <article
+      className={cn(
+        "group relative flex h-full flex-col overflow-hidden border transition-colors duration-150",
+        t.radius,
+        t.surface,
+        t.border,
+        t.hoverBorder,
+        t.focusWithin,
+        "has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2"
+      )}
+    >
+      <div className={cn("relative aspect-square overflow-hidden", t.skeleton)}>
+        <StoreProductImage src={product.image} alt="" category={product.categoryId} hint={product.name} className="h-full w-full" />
+        {product.stock.maxQty <= 0 || product.stock.kind === "low" ? (
+          <span className="absolute left-2 top-2 inline-flex max-w-[calc(100%-3.5rem)] rounded-full bg-white ring-2 ring-white">
+            <StockPill stock={product.stock} />
+          </span>
+        ) : null}
         {wishlisted !== undefined && (
           <WishlistButton
             productId={product.id}
             name={product.name}
             wishlisted={wishlisted}
             refreshOnChange={refreshOnWishlistChange}
-            className="absolute right-1.5 top-1.5 z-10"
+            className="absolute right-1.5 top-1.5 z-10 bg-white"
           />
         )}
       </div>
       <div className="flex flex-1 flex-col p-3">
-        <p className="truncate text-[13px] text-kids-ink/75">{product.ageLabel}</p>
-        <h3 className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug text-kids-ink">
+        <h3 className={cn("line-clamp-2 text-ui-body font-semibold", t.ink)}>
           <Link href={href} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
             {product.name}
           </Link>
         </h3>
-        <div className="mt-auto flex flex-wrap items-end justify-between gap-2 pt-2">
-          <StorePrice pricePaise={product.pricePaise} mrpPaise={product.mrpPaise} discountPercent={product.discountPercent} />
-          {product.stock.maxQty > 0 && (
-          <div className="relative z-10 ml-auto">
-            <AddToBagButton
-              item={{
-                productId: product.id,
-                slug: product.slug,
-                name: product.name,
-                image: product.image,
-                unitPricePaise: product.pricePaise,
-                maxQty: product.stock.maxQty,
-              }}
-            />
-          </div>
-          )}
+        <p className={cn("mt-0.5 truncate text-ui-caption", t.muted)}>{ageMeta(product.ageLabel)}</p>
+        <PriceTag paise={product.pricePaise} mrpPaise={product.mrpPaise} tone="kids" className="mt-auto pt-2" />
+        <div className="relative z-10 pt-3">
+          <AddToBagButton
+            item={{
+              productId: product.id,
+              slug: product.slug,
+              name: product.name,
+              image: product.image,
+              unitPricePaise: product.pricePaise,
+              maxQty: product.stock.maxQty,
+            }}
+          />
         </div>
       </div>
     </article>

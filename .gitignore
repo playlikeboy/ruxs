@@ -27,3 +27,5 @@ next-env.d.ts
 graphify-out/
 .impeccable/
 .vscode/
+# QA screenshot harness output and tokens (scripts/qa)
+.qa/

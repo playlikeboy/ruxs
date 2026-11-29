@@ -1,29 +1,28 @@
-import Link from "next/link";
-import { CalendarCheck, House, MapPin } from "lucide-react";
-import { RuxsMark } from "@/components/marketing/ruxs-mark";
+import { CalendarCheck, MapPin, Store } from "lucide-react";
 import { CoverArt } from "@/components/ui/cover-art";
 import { CategoryTile } from "@/components/ui/category-tile";
-import { AgeLinks } from "@/components/app-ui/age-links";
+import { AppButtonLink } from "@/components/app-ui/button";
 import { AppEmptyState } from "@/components/app-ui/empty-state";
+import { FeatureCard, ShortcutGrid } from "@/components/app-ui/feature-card";
 import { ListGroup, ListRow } from "@/components/app-ui/list-row";
-import { MediaCard } from "@/components/app-ui/media-card";
+import { CardList, MediaCard } from "@/components/app-ui/media-card";
 import { Rail, RailItem } from "@/components/app-ui/rail";
+import { HubScreen } from "@/components/app-ui/screen";
+import { BrandHeader } from "@/components/app-ui/screen-header";
 import { Section } from "@/components/app-ui/section";
-import { actionClass } from "@/components/app-ui/tone";
-import { getMyLocation, getMyPlans, getSearchRadius, listStores } from "@/features/consumer/queries";
-import { getCategories } from "@/features/platform/queries";
 import { isLate } from "@/core/cutoff";
-import { isKidsVendorType } from "@/core/vendor-types";
 import { weekdayIST } from "@/core/time";
+import { isKidsVendorType } from "@/core/vendor-types";
+import { getMyLocation, getMyPlans, getSearchRadius, listStores } from "@/features/consumer/queries";
 import { LocationChip } from "@/features/consumer/components/location-chip";
 import { SearchBar } from "@/features/consumer/components/search-bar";
 import { StoreCard } from "@/features/consumer/components/store-card";
+import { ViewCartBar } from "@/features/consumer/components/view-cart-bar";
 import { getKidsActivities } from "@/features/kids/queries";
+import { getCategories } from "@/features/platform/queries";
 import { getStoreHome } from "@/features/store/queries";
 import { parseAgeBand } from "@/features/store/schemas";
-import { getHomeBanners } from "@/features/banners/queries";
-import { HeroCarousel } from "@/features/banners/components/hero-carousel";
-import { ViewCartBar } from "@/features/consumer/components/view-cart-bar";
+import { clockLabel } from "@/lib/clock";
 
 export const metadata = { title: "Explore" };
 
@@ -32,13 +31,12 @@ const DAILY_ORDER = ["tiffin", "water", "milk"];
 
 export default async function ExplorePage() {
   // Independent reads run together; only listStores waits for the location.
-  const [location, categories, searchRadius, { today, plans }, kidsActivities, banners, storeHome] = await Promise.all([
+  const [location, categories, searchRadius, { today, plans }, kidsActivities, storeHome] = await Promise.all([
     getMyLocation(),
     getCategories(),
     getSearchRadius(),
     getMyPlans(),
     getKidsActivities(),
-    getHomeBanners(),
     // The Store rail is a bonus on this screen: if the Store cannot load, Explore still renders.
     getStoreHome({ age: parseAgeBand(undefined) }).catch(() => null),
   ]);
@@ -60,7 +58,7 @@ export default async function ExplorePage() {
     .filter((i) => !i.locked)
     .map((i) => i.cutoffAt)
     .sort()[0];
-  const todaySub = [`${due} due`, nextCutoff && `change by ${nextCutoff}`].filter(Boolean).join(" · ");
+  const todaySub = [due === 0 ? "All skipped today" : `${due} scheduled`, nextCutoff && `change by ${clockLabel(nextCutoff)}`].filter(Boolean).join(" · ");
 
   // "store" (code default) and "other" (DB) are both labelled "More"; show one tile per label.
   const daily = categories
@@ -75,143 +73,121 @@ export default async function ExplorePage() {
     storeHome && storeHome.settings.isOpen ? (storeHome.featured.length > 0 ? storeHome.featured : storeHome.products).slice(0, 8) : [];
 
   return (
-    <div className="pb-24">
-      <h1 className="sr-only">Explore</h1>
-      <div className="space-y-3 px-4 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]">
-        <div className="flex items-center justify-between gap-3">
-          <Link
-            href="/app"
-            aria-label="RUXs home"
-            className="inline-flex min-h-11 items-center gap-2 rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <RuxsMark className="h-9 w-9 shrink-0" aria-hidden="true" />
-            <span className="text-lg font-extrabold tracking-[-0.03em] text-brand-deep">RUXs</span>
-          </Link>
-          <LocationChip label={location.label} source={location.source} />
-        </div>
-        <SearchBar />
-      </div>
-
-      <div className="space-y-8 px-4 pt-4">
-        {todayItems.length > 0 && (
+    <HubScreen
+      header={<BrandHeader trailing={<LocationChip label={location.label} source={location.source} />} search={<SearchBar />} />}
+      lead={
+        todayItems.length > 0 ? (
           <ListGroup label="Today">
             <ListRow icon={CalendarCheck} title="Today's deliveries" sub={todaySub} href="/app/plans" />
           </ListGroup>
-        )}
+        ) : undefined
+      }
+      footer={<ViewCartBar />}
+    >
+      <FeatureCard
+        tone="kids"
+        cover={<CoverArt theme="kids" />}
+        title="Classes, camps and kits for your child"
+        body="From local teachers reviewed by RUXs."
+        action={
+          <AppButtonLink tone="kids" href="/app/kids" block>
+            Explore Kids
+          </AppButtonLink>
+        }
+      />
 
-        <article className="overflow-hidden rounded-[20px] border border-kids-ink/10 bg-white">
-          <CoverArt theme="kids" className="h-32 w-full" />
-          <div className="p-4">
-            <h2 className="font-kids text-[22px] font-semibold leading-tight text-kids-ink [text-wrap:balance]">Classes, camps and kits for your child</h2>
-            <p className="mt-1 text-[15px] text-kids-ink/75">From local teachers reviewed by RUXs.</p>
-            <Link href="/app/kids" className={actionClass("kids", "primary", "mt-4 w-full")}>
-              Explore Kids
-            </Link>
-          </div>
-        </article>
-
-        <Section title="Child's age" tone="kids">
-          <AgeLinks />
+      {classes.length > 0 && (
+        <Section title="Classes near you" href="/app/kids/activities" tone="kids">
+          <Rail label="Classes near you">
+            {classes.map((a) => (
+              <RailItem key={a.id} width="md">
+                <MediaCard
+                  tone="kids"
+                  aspect="wide"
+                  cover={<CoverArt theme={a.category} />}
+                  title={a.name}
+                  meta={`${a.vendor.name} · Ages ${a.ageMin}–${a.ageMax}`}
+                  pricePaise={a.pricePaise}
+                  priceUnit="per session"
+                  href={`/app/kids/services/${a.id}`}
+                />
+              </RailItem>
+            ))}
+          </Rail>
         </Section>
+      )}
 
-        {classes.length > 0 && (
-          <Section title="Classes near you" href="/app/kids/activities" tone="kids">
-            <Rail label="Classes near you">
-              {classes.map((a) => (
-                <RailItem key={a.id} width="md">
-                  <MediaCard
-                    tone="kids"
-                    aspect="wide"
-                    cover={<CoverArt theme={a.category} />}
-                    title={a.name}
-                    meta={`${a.vendor.name} · Ages ${a.ageMin}–${a.ageMax}`}
-                    pricePaise={a.pricePaise}
-                    priceUnit="per session"
-                    href={`/app/kids/services/${a.id}`}
-                  />
-                </RailItem>
-              ))}
-            </Rail>
-          </Section>
-        )}
-
-        {storeProducts.length > 0 && (
-          <Section title="RUXs Store" href="/app/kids/shop" tone="kids">
-            <Rail label="RUXs Store">
-              {storeProducts.map((p) => (
-                <RailItem key={p.id} width="sm">
-                  <MediaCard
-                    tone="kids"
-                    aspect="square"
-                    image={p.image}
-                    cover={<CoverArt theme={p.categoryId} />}
-                    title={p.name}
-                    meta={p.ageLabel}
-                    pricePaise={p.pricePaise}
-                    mrpPaise={p.mrpPaise}
-                    href={`/app/kids/shop/p/${p.slug}`}
-                  />
-                </RailItem>
-              ))}
-            </Rail>
-          </Section>
-        )}
-
+      {daily.length > 0 && (
         <Section title="Daily essentials">
-          {daily.length > 0 && (
-            <div className="grid grid-cols-4 gap-x-2 gap-y-4">
-              {daily.map((k) => (
-                <CategoryTile key={k.id} id={k.id} label={k.shortLabel} href={`/app/category/${k.id}`} />
-              ))}
-            </div>
-          )}
-          <h3 className="pt-5 text-[15px] font-semibold text-ink">Stores near you</h3>
-          {location.source === "none" ? (
-            <AppEmptyState
-              framed
-              icon={MapPin}
-              title="Share your location"
-              body={`We show stores within ${searchRadius.km} km of you.`}
-              action={
-                <Link href="/app/account?next=/app" className={actionClass("daily", "secondary")}>
-                  Add my address
-                </Link>
-              }
-            />
-          ) : stores.length === 0 ? (
-            <AppEmptyState
-              framed
-              icon={House}
-              title={`No stores within ${searchRadius.km} km yet`}
-              body="Try a wider radius on the stores list."
-              action={
-                <Link href="/app/search" className={actionClass("daily", "secondary")}>
-                  Change radius
-                </Link>
-              }
-            />
-          ) : (
-            <>
-              <ul role="list" className="space-y-4">
-                {stores.slice(0, 4).map((store) => (
-                  <li key={store.id}>
-                    <StoreCard store={store} />
-                  </li>
-                ))}
-              </ul>
-              <Link
-                href="/app/search"
-                className="inline-flex min-h-11 items-center rounded-control text-[15px] font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                See all stores
-              </Link>
-            </>
-          )}
+          <ShortcutGrid label="Daily essentials">
+            {daily.map((k) => (
+              <li key={k.id}>
+                <CategoryTile id={k.id} label={k.shortLabel} href={`/app/category/${k.id}`} />
+              </li>
+            ))}
+          </ShortcutGrid>
         </Section>
+      )}
 
-        <HeroCarousel slides={banners} />
-      </div>
-      <ViewCartBar />
-    </div>
+      <Section title="Stores near you" href={stores.length > 0 ? "/app/search" : undefined}>
+        {location.source === "none" ? (
+          <AppEmptyState
+            framed
+            size="compact"
+            icon={MapPin}
+            title="Share your location"
+            body={`We show stores within ${searchRadius.km} km of you.`}
+            action={
+              <AppButtonLink variant="secondary" href="/app/account?next=/app">
+                Add my address
+              </AppButtonLink>
+            }
+          />
+        ) : stores.length === 0 ? (
+          <AppEmptyState
+            framed
+            size="compact"
+            icon={Store}
+            title={`No stores within ${searchRadius.km} km yet`}
+            body="Try a wider radius on the stores list."
+            action={
+              <AppButtonLink variant="secondary" href="/app/search">
+                Change radius
+              </AppButtonLink>
+            }
+          />
+        ) : (
+          <CardList label="Stores near you">
+            {stores.slice(0, 4).map((store) => (
+              <li key={store.id}>
+                <StoreCard store={store} />
+              </li>
+            ))}
+          </CardList>
+        )}
+      </Section>
+
+      {storeProducts.length > 0 && (
+        <Section title="From the RUXs Store" href="/app/kids/shop" tone="kids">
+          <Rail label="From the RUXs Store">
+            {storeProducts.map((p) => (
+              <RailItem key={p.id} width="sm">
+                <MediaCard
+                  tone="kids"
+                  aspect="square"
+                  image={p.image}
+                  cover={<CoverArt theme={p.categoryId} />}
+                  title={p.name}
+                  meta={p.ageLabel}
+                  pricePaise={p.pricePaise}
+                  mrpPaise={p.mrpPaise}
+                  href={`/app/kids/shop/p/${p.slug}`}
+                />
+              </RailItem>
+            ))}
+          </Rail>
+        </Section>
+      )}
+    </HubScreen>
   );
 }

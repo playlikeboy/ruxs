@@ -3,9 +3,16 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CalendarCheck, CalendarX2, Lock } from "lucide-react";
+import { CalendarCheck, CalendarX2, Clock, Lock } from "lucide-react";
+import { AppButton } from "@/components/app-ui/button";
+import { ListGroup, ListRow } from "@/components/app-ui/list-row";
+import { Notice } from "@/components/app-ui/notice";
+import { Pill } from "@/components/app-ui/pill";
+import { Section } from "@/components/app-ui/section";
+import { actionClass } from "@/components/app-ui/tone";
 import { AppIcon } from "@/components/ui/app-icon";
 import { setMyDay, skipAllToday } from "@/features/consumer/actions";
+import { clockLabel } from "@/lib/clock";
 
 export interface ScheduledTodayPlan {
   subscriptionId: string;
@@ -32,10 +39,11 @@ export function TodayPlansOffControl({
 
   if (items.length === 0) {
     return (
-      <p className="flex items-center gap-2 text-[15px] text-muted">
-        <CalendarCheck className="h-4 w-4 shrink-0 text-good" aria-hidden="true" />
-        No deliveries today.
-      </p>
+      <Section title="Today">
+        <ListGroup label="Today">
+          <ListRow icon={CalendarCheck} title="No deliveries today" sub="Your plans resume on their next day" />
+        </ListGroup>
+      </Section>
     );
   }
 
@@ -45,7 +53,7 @@ export function TodayPlansOffControl({
 
   const handleToggleSingle = (item: ScheduledTodayPlan) => {
     if (item.locked) {
-      toast.error(`The cutoff time (${item.cutoffAt}) has passed for today`);
+      toast.error(`The cutoff time (${clockLabel(item.cutoffAt)}) has passed for today`);
       return;
     }
 
@@ -95,58 +103,79 @@ export function TodayPlansOffControl({
     });
   };
 
+  const allLocked = openItems.length === 0;
+  const cutoffs = Array.from(new Set(items.map((i) => i.cutoffAt))).sort();
+
   return (
     <section aria-labelledby="today-deliveries" className="space-y-3">
       <div className="flex min-h-11 items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="today-deliveries" className="text-[17px] font-semibold leading-tight text-ink">Today</h2>
-          <p className="text-[13px] text-muted" aria-live="polite">
-            {allSkipped ? "You're off today." : `${receivingCount} of ${items.length} coming`}
+          <h2 id="today-deliveries" className="text-ui-title text-ink">
+            Today
+          </h2>
+          <p className="text-ui-caption text-muted" aria-live="polite">
+            {allSkipped ? "You're off today" : `${receivingCount} of ${items.length} coming`}
           </p>
         </div>
         {openItems.length > 1 && !allSkipped && (
           <button
             type="button"
             disabled={pending}
+            aria-busy={pending || undefined}
             onClick={handleSkipAll}
-            className="-mr-2 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control px-2 text-[15px] font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50"
+            className={actionClass("daily", "quiet", "-mr-2 shrink-0 px-2", "sm")}
           >
-            <CalendarX2 className="h-4 w-4" aria-hidden="true" /> Skip all
+            <CalendarX2 className="h-5 w-5" aria-hidden="true" /> Skip all
           </button>
         )}
       </div>
 
-      <ul role="list" className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+      {allLocked ? (
+        <Notice kind="info" title="Today is set">
+          Changes closed at {cutoffs.map(clockLabel).join(", ")}. You can still skip tomorrow below.
+        </Notice>
+      ) : (
+        <p className="flex items-center gap-1.5 text-ui-caption text-muted">
+          <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+          Skip before the cutoff and you pay nothing that day.
+        </p>
+      )}
+
+      <ul role="list" aria-label="Today's deliveries" className="divide-y divide-line overflow-hidden rounded-ui-card border border-line bg-surface">
         {items.map((item) => {
           const isBusy = busyId === item.subscriptionId;
           return (
             <li key={item.subscriptionId} className="flex min-h-14 items-center gap-3 px-4 py-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-app-canvas text-ink" aria-hidden="true">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-ui-control bg-sunken text-brand-deep" aria-hidden="true">
                 <AppIcon name={item.kind} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold leading-snug text-ink">{item.productName}</span>
-                <span className="block truncate text-[13px] leading-snug text-muted">
-                  {item.skipped ? <span className="font-semibold text-bad">Off today</span> : `${item.qty} ${item.unit}`} · change by {item.cutoffAt}
+                <span className="block truncate text-ui-body font-semibold text-ink">{item.productName}</span>
+                <span className="mt-1 flex min-w-0 items-center gap-2">
+                  <Pill tone={item.skipped ? "neutral" : "good"} className="shrink-0">
+                    {item.skipped ? "Off today" : "Coming"}
+                  </Pill>
+                  <span className="min-w-0 truncate text-ui-caption text-muted">
+                    {item.skipped ? `by ${clockLabel(item.cutoffAt)}` : `${item.qty} ${item.unit} · by ${clockLabel(item.cutoffAt)}`}
+                  </span>
                 </span>
               </span>
               {item.locked ? (
-                <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold text-muted">
-                  <Lock className="h-3.5 w-3.5" aria-hidden="true" /> {item.skipped ? "Off" : "Coming"}
+                <span className="inline-flex shrink-0 items-center gap-1 text-ui-caption font-semibold text-muted">
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Locked
                 </span>
               ) : (
-                <button
-                  type="button"
-                  disabled={pending || isBusy}
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  pending={isBusy}
+                  disabled={pending && !isBusy}
                   onClick={() => handleToggleSingle(item)}
                   aria-label={item.skipped ? `${item.productName} is off today. Resume delivery` : `${item.productName} is coming today. Skip today`}
-                  className={
-                    "inline-flex min-h-11 shrink-0 items-center rounded-control border px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50 " +
-                    (item.skipped ? "border-line bg-surface text-accent hover:border-ink/30" : "border-line bg-surface text-bad hover:border-bad/40")
-                  }
+                  className="shrink-0"
                 >
                   {item.skipped ? "Resume" : "Skip"}
-                </button>
+                </AppButton>
               )}
             </li>
           );

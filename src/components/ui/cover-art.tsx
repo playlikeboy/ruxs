@@ -241,7 +241,7 @@ const MOTIFS: Record<string, Motif> = {
 
 const ALIASES: [RegExp, string][] = [
   [/tiffin|meal|thali|food|kitchen/i, "tiffin"],
-  [/water|can\b/i, "water"],
+  [/water(?!colou?r)|\bcans?\b/i, "water"],
   [/milk|dairy|paneer|curd/i, "milk"],
   [/gift|hamper|flower/i, "gifts"],
   [/physio|health|clinic|therapy/i, "physio"],
@@ -249,7 +249,7 @@ const ALIASES: [RegExp, string][] = [
   [/mehndi|henna|beauty|salon/i, "mehndi"],
   [/stem|robot|cod|science|electronic|space/i, "stem"],
   [/music|dance|perform|sing|guitar|keyboard|drama/i, "music"],
-  [/art|craft|clay|paint|pottery|origami|draw/i, "arts"],
+  [/\bart|craft|clay|paint|pottery|origami|draw/i, "arts"],
   [/chess|logic|brain|math|academ|tutor|school|project/i, "logic"],
   [/sport|karate|martial|gymnast|skate|swim|life.?skill/i, "sports"],
   [/kit|product|box|toy/i, "kits"],

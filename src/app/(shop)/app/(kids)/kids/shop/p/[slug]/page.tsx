@@ -1,25 +1,32 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { Baby, ChevronDown, Package, RotateCcw, Truck } from "lucide-react";
 import { getMyStoreProductState, getStoreProduct, getPublicStoreSettings } from "@/features/store/queries";
-import { StoreBar } from "@/features/store/components/store-bag-link";
+import { StoreBagIconLink, StoreBar } from "@/features/store/components/store-bag-link";
 import { ProductGallery } from "@/features/store/components/product-gallery";
 import { AddToBagButton } from "@/features/store/components/add-to-bag-button";
-import { StorePrice, StoreProductCard } from "@/features/store/components/store-product-card";
+import { StockPill, StoreProductCard } from "@/features/store/components/store-product-card";
 import { StoreClosedNotice } from "@/features/store/components/store-filters";
 import { StoreRatingLine, StoreStars } from "@/features/store/components/store-rating";
 import { WishlistButton } from "@/features/store/components/wishlist-button";
 import { StockAlertButton } from "@/features/store/components/stock-alert-button";
 import { ReviewForm } from "@/features/store/components/review-form";
+import { DetailScreen } from "@/components/app-ui/screen";
+import { MediaHero } from "@/components/app-ui/media-hero";
+import { FactList } from "@/components/app-ui/fact-list";
 import { Section } from "@/components/app-ui/section";
 import { Rail, RailItem } from "@/components/app-ui/rail";
 import { ListGroup } from "@/components/app-ui/list-row";
 import { Pill } from "@/components/app-ui/pill";
+import { PriceTag } from "@/components/app-ui/price-tag";
 import { StickyActionBar } from "@/components/app-ui/sticky-action-bar";
+import { TONE } from "@/components/app-ui/tone";
+import { cn } from "@/components/ui/cn";
 import { formatINR } from "@/core/money";
 import type { StoreReviewView } from "@/features/store/types";
 
+const t = TONE.kids;
 const reviewDate = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
 type Props = { params: Promise<{ slug: string }> };
@@ -39,11 +46,18 @@ function DetailsRow({ title, children }: { title: string; children: ReactNode })
   return (
     <li>
       <details className="group">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-[15px] font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kids-ink [&::-webkit-details-marker]:hidden">
+        <summary
+          className={cn(
+            "flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-ui-body font-semibold transition-colors duration-150 [&::-webkit-details-marker]:hidden",
+            t.ink,
+            t.hover,
+            t.focusInset
+          )}
+        >
           <span className="min-w-0 flex-1 truncate">{title}</span>
-          <ChevronDown className="h-5 w-5 shrink-0 text-kids-ink/40 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+          <ChevronDown className={cn("h-5 w-5 shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none", t.chevron)} aria-hidden="true" />
         </summary>
-        <div className="px-4 pb-4 text-[15px] leading-relaxed text-kids-ink/75">{children}</div>
+        <div className={cn("px-4 pb-4 text-ui-body", t.muted)}>{children}</div>
       </details>
     </li>
   );
@@ -51,20 +65,21 @@ function DetailsRow({ title, children }: { title: string; children: ReactNode })
 
 function ReviewItem({ r }: { r: StoreReviewView }) {
   return (
-    <li className="py-3">
+    <li className="px-4 py-3">
       <p className="flex items-center gap-2">
         <StoreStars value={r.rating} />
         <span className="sr-only">{r.rating} out of 5</span>
       </p>
-      {r.title && <p className="mt-1 text-[15px] font-semibold">{r.title}</p>}
-      {r.body && <p className="mt-1 line-clamp-4 whitespace-pre-line break-words text-[15px] leading-relaxed text-kids-ink/75">{r.body}</p>}
-      <p className="mt-1 text-[13px] text-kids-ink/75">
+      {r.title && <p className={cn("mt-1 text-ui-body font-semibold", t.ink)}>{r.title}</p>}
+      {r.body && <p className={cn("mt-1 line-clamp-4 whitespace-pre-line break-words text-ui-body", t.ink)}>{r.body}</p>}
+      <p className={cn("mt-1 text-ui-caption", t.muted)}>
         {r.authorName} · <time dateTime={r.createdAt.toISOString()}>{reviewDate.format(r.createdAt)}</time>
       </p>
     </li>
   );
 }
 
+/** One product: Detail (kids). Gallery hero, facts, about, reviews, related; "Add to bag · ₹N" pinned. */
 export default async function StoreProductPage({ params }: Props) {
   const { slug } = await params;
   const [product, settings] = await Promise.all([getStoreProduct(slug), getPublicStoreSettings()]);
@@ -74,73 +89,107 @@ export default async function StoreProductPage({ params }: Props) {
   const { rating, reviews } = product;
   const hasReviews = rating.count > 0 && rating.average != null;
   const categoryHref = `/app/kids/shop/${product.category.id}`;
-  // One pill: stock when it matters, otherwise the age range.
-  const pill = soldOut ? (
-    <Pill tone="bad">Out of stock</Pill>
-  ) : product.stock.kind === "low" ? (
-    <Pill tone="warn">{product.stock.label}</Pill>
-  ) : (
-    <Pill tone="info">Ages {product.ageLabel}</Pill>
-  );
-  const deliveryLine =
-    settings.serviceability === "geofence"
-      ? `Delivering in ${settings.serviceCity} for now. ${
-          settings.deliveryFeePaise === 0
-            ? "Free delivery."
-            : settings.freeDeliveryAbovePaise != null
-              ? `Delivery ${formatINR(settings.deliveryFeePaise)}, free above ${formatINR(settings.freeDeliveryAbovePaise)}.`
-              : `Delivery ${formatINR(settings.deliveryFeePaise)}.`
-        }`
-      : "Shipped by RUXs across India. Delivery time and charge are shown at checkout for your PIN code.";
+  // One pill: stock when it matters, otherwise "In stock".
+  const pill = soldOut || product.stock.kind === "low" ? <StockPill stock={product.stock} /> : <Pill tone="good">{product.stock.label}</Pill>;
+  const geofence = settings.serviceability === "geofence";
+  const deliveryValue = geofence
+    ? settings.deliveryFeePaise === 0
+      ? `Free in ${settings.serviceCity}`
+      : `${settings.serviceCity} only`
+    : "Across India";
+  const deliveryLine = geofence
+    ? `Delivering in ${settings.serviceCity} for now. ${
+        settings.deliveryFeePaise === 0
+          ? "Free delivery."
+          : settings.freeDeliveryAbovePaise != null
+            ? `Delivery ${formatINR(settings.deliveryFeePaise)}, free above ${formatINR(settings.freeDeliveryAbovePaise)}.`
+            : `Delivery ${formatINR(settings.deliveryFeePaise)}.`
+      }`
+    : "Shipped by RUXs across India. Delivery time and charge are shown in the Bag for your PIN code.";
   const firstReviews = reviews.slice(0, 3);
   const moreReviews = reviews.slice(3);
+  const meta = [product.brand && `by ${product.brand}`, product.tagline].filter(Boolean).join(" · ");
+
+  const facts = [
+    { icon: Baby, label: "Ages", value: product.ageLabel.replace(/\s*yrs?$/i, " years") },
+    ...(product.boxContents.length > 0 ? [{ icon: Package, label: "In the box", value: `${product.boxContents.length} ${product.boxContents.length === 1 ? "item" : "items"}` }] : []),
+    { icon: Truck, label: "Delivery", value: deliveryValue },
+    ...(settings.returnWindowDays > 0 ? [{ icon: RotateCcw, label: "Returns", value: `${settings.returnWindowDays} days` }] : []),
+  ];
 
   return (
-    <>
-      <StoreBar title={product.category.name} back={categoryHref} backLabel={`Back to ${product.category.name}`} titleIsHeading={false} />
-      <div className="space-y-8 pb-28 pt-4">
-        <div className="grid gap-5 sm:grid-cols-2">
-          <ProductGallery images={product.images} name={product.name} />
-
-          <section aria-labelledby="product-title" className="min-w-0">
-            <div>{pill}</div>
-            <h1 id="product-title" className="mt-2 break-words font-kids text-[22px] font-semibold leading-tight tracking-[-0.01em] [text-wrap:balance]">
-              {product.name}
-            </h1>
-            {(product.brand || hasReviews) && (
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[13px] text-kids-ink/75">
-                {product.brand && <span>by {product.brand}</span>}
-                {hasReviews && (
-                  <a
-                    href="#reviews"
-                    className="inline-flex min-h-11 items-center rounded-full underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kids-ink"
-                  >
-                    <StoreRatingLine rating={rating} />
-                  </a>
-                )}
-              </div>
-            )}
-            {product.tagline && <p className="mt-2 line-clamp-2 text-[15px] leading-snug text-kids-ink/75">{product.tagline}</p>}
-            <div className="mt-3">
-              <StorePrice pricePaise={product.pricePaise} mrpPaise={product.mrpPaise} discountPercent={product.discountPercent} size="lg" />
-            </div>
-            <div className="mt-4">
-              <WishlistButton productId={product.id} name={product.name} wishlisted={mine.wishlisted} variant="label" />
-            </div>
-            {!settings.isOpen && (
-              <div className="mt-4">
-                <StoreClosedNotice message={settings.closedMessage} />
-              </div>
-            )}
-          </section>
-        </div>
-
-        <ListGroup label="Product details" tone="kids">
-          {product.description && (
-            <DetailsRow title="About this product">
-              <p className="whitespace-pre-line">{product.description}</p>
-            </DetailsRow>
+    <DetailScreen
+      tone="kids"
+      header={
+        <StoreBar
+          title={product.category.name}
+          back={categoryHref}
+          backLabel={`Back to ${product.category.name}`}
+          titleIsHeading={false}
+          action={
+            <>
+              <WishlistButton productId={product.id} name={product.name} wishlisted={mine.wishlisted} />
+              <StoreBagIconLink />
+            </>
+          }
+        />
+      }
+      hero={
+        <MediaHero
+          tone="kids"
+          // DetailScreen asks for pt-0 but cn() does not merge, so ScreenBody's pt-4 wins; pull the bleed media up to the header.
+          className="-mt-4"
+          cover={<ProductGallery images={product.images} name={product.name} category={product.categoryId} />}
+          pill={pill}
+          title={product.name}
+          meta={
+            <>
+              {meta && <p className="line-clamp-2">{meta}</p>}
+              {hasReviews && (
+                <a href="#reviews" className={cn("-my-2 inline-flex min-h-11 items-center rounded-full hover:underline underline-offset-4", t.focus)}>
+                  <StoreRatingLine rating={rating} />
+                </a>
+              )}
+            </>
+          }
+          price={
+            <PriceTag
+              paise={product.pricePaise}
+              mrpPaise={product.mrpPaise}
+              unit={product.discountPercent > 0 ? `${product.discountPercent}% off · incl. GST` : "incl. GST"}
+              size="lg"
+              tone="kids"
+            />
+          }
+        />
+      }
+      action={
+        <StickyActionBar tone="kids">
+          {soldOut ? (
+            <StockAlertButton productId={product.id} name={product.name} subscribed={mine.stockAlert} />
+          ) : (
+            <AddToBagButton
+              size="lg"
+              item={{
+                productId: product.id,
+                slug: product.slug,
+                name: product.name,
+                image: product.images[0] ?? null,
+                unitPricePaise: product.pricePaise,
+                maxQty: product.stock.maxQty,
+              }}
+            />
           )}
+        </StickyActionBar>
+      }
+    >
+      {!settings.isOpen && <StoreClosedNotice message={settings.closedMessage} />}
+
+      <FactList tone="kids" items={facts} />
+
+      <Section title="About this product" tone="kids">
+        {product.description && <p className={cn("whitespace-pre-line text-ui-body", t.ink)}>{product.description}</p>}
+        <ListGroup label="Product details" tone="kids">
           {product.boxContents.length > 0 && (
             <DetailsRow title="In the box">
               <ul className="list-disc space-y-1 pl-5 marker:text-kids-ink/40">
@@ -175,27 +224,19 @@ export default async function StoreProductPage({ params }: Props) {
             </ul>
           </DetailsRow>
         </ListGroup>
+      </Section>
 
-        <section id="reviews" aria-labelledby="product-reviews" className="scroll-mt-16 space-y-3">
-          <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
-            <h2 id="product-reviews" className="font-kids text-[17px] font-semibold leading-tight">
-              Reviews
-            </h2>
-            {hasReviews && (
-              <p className="flex items-center gap-2 text-[13px] text-kids-ink/75">
-                <StoreStars value={rating.average!} className="h-3.5 w-3.5" />
-                <span className="font-semibold tabular-nums text-kids-ink">{rating.average!.toFixed(1)}</span>
-                <span className="sr-only">out of 5,</span>
-                <span className="tabular-nums">
-                  {rating.count} {rating.count === 1 ? "review" : "reviews"}
-                </span>
-              </p>
-            )}
-          </div>
-          {!hasReviews && <p className="text-[15px] text-kids-ink/75">No reviews yet.</p>}
+      <div id="reviews" className="scroll-mt-16">
+        <Section
+          title="Reviews"
+          lead={hasReviews ? `${rating.average!.toFixed(1)} out of 5 · ${rating.count} ${rating.count === 1 ? "review" : "reviews"}` : undefined}
+          tone="kids"
+        >
+          {!hasReviews && !mine.canReview && !mine.myReview && <p className={cn("text-ui-body", t.muted)}>No reviews yet. Families who buy it can review it after delivery.</p>}
+          {!hasReviews && (mine.canReview || mine.myReview) && <p className={cn("text-ui-body", t.muted)}>No reviews yet. Be the first.</p>}
           {(mine.canReview || mine.myReview) && <ReviewForm productId={product.id} canReview={mine.canReview} myReview={mine.myReview} />}
           {firstReviews.length > 0 && (
-            <ul role="list" className="divide-y divide-kids-ink/10 rounded-[20px] border border-kids-ink/10 bg-white px-4">
+            <ul role="list" className={cn("divide-y overflow-hidden border", t.radius, t.surface, t.border, t.divide)}>
               {firstReviews.map((r) => (
                 <ReviewItem key={r.id} r={r} />
               ))}
@@ -204,7 +245,7 @@ export default async function StoreProductPage({ params }: Props) {
           {moreReviews.length > 0 && (
             <ListGroup tone="kids">
               <DetailsRow title={`All ${reviews.length} reviews`}>
-                <ul role="list" className="divide-y divide-kids-ink/10">
+                <ul role="list" className={cn("-mx-4 divide-y", t.divide)}>
                   {moreReviews.map((r) => (
                     <ReviewItem key={r.id} r={r} />
                   ))}
@@ -212,44 +253,20 @@ export default async function StoreProductPage({ params }: Props) {
               </DetailsRow>
             </ListGroup>
           )}
-        </section>
-
-        {product.related.length > 0 && (
-          <Section title="You may also like" href={categoryHref} tone="kids">
-            <Rail label="You may also like">
-              {product.related.slice(0, 6).map((p) => (
-                <RailItem key={p.id} width="sm">
-                  <StoreProductCard product={p} />
-                </RailItem>
-              ))}
-            </Rail>
-          </Section>
-        )}
+        </Section>
       </div>
 
-      <StickyActionBar tone="kids">
-        <div className="min-w-0 shrink-0">
-          <p className="text-[17px] font-bold tabular-nums">{formatINR(product.pricePaise)}</p>
-          <p className="text-[13px] text-kids-ink/75">{product.stock.label}</p>
-        </div>
-        <div className="flex min-w-0 flex-1 justify-end">
-          {soldOut ? (
-            <StockAlertButton productId={product.id} name={product.name} subscribed={mine.stockAlert} />
-          ) : (
-            <AddToBagButton
-              size="lg"
-              item={{
-                productId: product.id,
-                slug: product.slug,
-                name: product.name,
-                image: product.images[0] ?? null,
-                unitPricePaise: product.pricePaise,
-                maxQty: product.stock.maxQty,
-              }}
-            />
-          )}
-        </div>
-      </StickyActionBar>
-    </>
+      {product.related.length > 0 && (
+        <Section title="You may also like" href={categoryHref} tone="kids">
+          <Rail label="You may also like">
+            {product.related.slice(0, 6).map((p) => (
+              <RailItem key={p.id} width="sm">
+                <StoreProductCard product={p} />
+              </RailItem>
+            ))}
+          </Rail>
+        </Section>
+      )}
+    </DetailScreen>
   );
 }

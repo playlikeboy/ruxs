@@ -3,19 +3,29 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowRight, CreditCard, Home, MapPin, Video, Wallet } from "lucide-react";
+import { AppButton } from "@/components/app-ui/button";
+import { AppField, ChoiceCard, inputClass } from "@/components/app-ui/field";
+import { SummaryList } from "@/components/app-ui/fact-list";
+import { Section } from "@/components/app-ui/section";
+import { ActionSummary, StickyActionBar } from "@/components/app-ui/sticky-action-bar";
 import { formatINR } from "@/core/money";
 import { bookSession } from "@/features/bookings/actions";
 import { startBookingPayment } from "@/features/payments/actions";
 import { useRazorpay } from "@/features/payments/components/use-razorpay";
 import { SlotCalendar, slotTimeFmt } from "./slot-calendar";
 
-const MODE_META: Record<string, { label: string; Icon: typeof Home }> = {
-  home: { label: "Home visit", Icon: Home },
-  studio: { label: "At gym / clinic", Icon: MapPin },
-  online: { label: "Online", Icon: Video },
+const slotDayFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
+
+const MODE_META: Record<string, { label: string }> = {
+  home: { label: "Home visit" },
+  studio: { label: "At gym / clinic" },
+  online: { label: "Online" },
 };
 
+/**
+ * The booking checkout steps after "What": when (day and time), where (mode),
+ * how to pay, an optional note, the summary, and the one "Book" button.
+ */
 export function BookingPicker({
   serviceId,
   pricePaise,
@@ -24,6 +34,7 @@ export function BookingPicker({
   hasProfile,
   onlineEnabled,
   studioAddress,
+  homeAddress,
 }: {
   serviceId: string;
   pricePaise: number;
@@ -32,6 +43,8 @@ export function BookingPicker({
   hasProfile: boolean;
   onlineEnabled: boolean;
   studioAddress: string;
+  /** The household's saved address, shown under "Home visit". */
+  homeAddress?: string | null;
 }) {
   const router = useRouter();
   const firstOpen = calendar.find((d) => d.slots.length > 0)?.date ?? calendar[0]?.date ?? "";
@@ -71,8 +84,15 @@ export function BookingPicker({
     });
   }
 
+  const payOptions = [
+    ...(onlineEnabled ? [{ id: "online" as const, title: "Pay online now", text: "UPI or card, secured by Razorpay" }] : []),
+    { id: "pay_at_session" as const, title: "Pay at the session", text: "Cash or UPI to the provider" },
+  ];
+  const when = slot ? `${slotDayFmt.format(new Date(slot))}, ${slotTimeFmt.format(new Date(slot)).toLowerCase()}` : "Pick a time";
+  const working = pending || busy;
+
   return (
-    <div className="space-y-6 pb-40">
+    <>
       <SlotCalendar
         calendar={calendar}
         date={date}
@@ -85,76 +105,57 @@ export function BookingPicker({
       />
 
       {modes.length > 0 && (
-        <section>
-          <h2 className="text-[15px] font-semibold text-ink">Where</h2>
-          <div className="mt-3 grid gap-2 sm:grid-cols-3">
-            {modes.map((m) => {
-              const meta = MODE_META[m] ?? MODE_META.home!;
-              return (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMode(m)}
-                  aria-pressed={mode === m}
-                  className={"flex items-center gap-3 rounded-xl border p-3 text-left text-sm transition " + (mode === m ? "border-ink" : "border-black/10")}
-                >
-                  <meta.Icon className="h-5 w-5 text-neutral-600" aria-hidden="true" />
-                  <span>
-                    <span className="block font-semibold text-ink">{meta.label}</span>
-                    <span className="block text-xs text-neutral-500">{m === "home" ? "They come to your address" : m === "studio" ? studioAddress : "Video call link from the provider"}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+        <Section title="Where">
+          <fieldset className="space-y-2">
+            <legend className="sr-only">Where the session happens</legend>
+            {modes.map((m) => (
+              <ChoiceCard
+                key={m}
+                name="booking-mode"
+                value={m}
+                checked={mode === m}
+                onChange={() => setMode(m)}
+                title={(MODE_META[m] ?? MODE_META.home!).label}
+                sub={m === "home" ? (homeAddress ?? "They come to your address") : m === "studio" ? studioAddress : "Video call link from the provider"}
+              />
+            ))}
+          </fieldset>
+        </Section>
       )}
 
-      <section>
-        <h2 className="text-[15px] font-semibold text-ink">Payment</h2>
-        <div className="mt-3 space-y-2">
-          {[
-            ...(onlineEnabled ? [{ id: "online" as const, title: "Pay online now", text: "UPI, cards · secured by Razorpay", Icon: CreditCard }] : []),
-            { id: "pay_at_session" as const, title: "Pay at the session", text: "Cash or UPI to the provider", Icon: Wallet },
-          ].map(({ id, title, text, Icon }) => (
-            <label key={id} className={"flex cursor-pointer items-center gap-3 rounded-xl border p-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent " + (paymentMode === id ? "border-ink" : "border-black/10")}>
-              <input type="radio" name="pay" className="sr-only" checked={paymentMode === id} onChange={() => setPaymentMode(id)} />
-              <Icon className="h-5 w-5 text-neutral-600" aria-hidden="true" />
-              <span className="flex-1">
-                <span className="block text-sm font-semibold text-ink">{title}</span>
-                <span className="block text-xs text-neutral-500">{text}</span>
-              </span>
-            </label>
+      <Section title="How to pay">
+        <fieldset className="space-y-2">
+          <legend className="sr-only">Payment</legend>
+          {payOptions.map((o) => (
+            <ChoiceCard key={o.id} name="booking-pay" value={o.id} checked={paymentMode === o.id} onChange={() => setPaymentMode(o.id)} title={o.title} sub={o.text} />
           ))}
-        </div>
-        <label htmlFor="booking-notes" className="sr-only">Notes for the provider</label>
-        <input
-          id="booking-notes"
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          maxLength={300}
-          placeholder="Goals or health notes for the provider (optional)"
-          className="mt-3 h-11 w-full rounded-xl bg-neutral-100 px-3.5 text-base text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40"
-        />
-      </section>
+        </fieldset>
+      </Section>
 
-      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md border-t border-black/5 bg-white px-4 py-3">
-        <button
-          type="button"
-          disabled={!slot || pending || busy}
-          onClick={submit}
-          className="flex h-14 w-full items-center justify-between rounded-2xl bg-accent px-5 text-white shadow-[0_10px_30px_rgba(189,75,42,0.3)] transition active:scale-[0.98] disabled:opacity-50"
-        >
-          <span className="text-left leading-tight">
-            <span className="block text-[15px] font-bold tabular-nums">{formatINR(pricePaise)}</span>
-            <span className="block text-[11px] opacity-90">{slot ? slotTimeFmt.format(new Date(slot)).toLowerCase() : "Pick a time"}</span>
-          </span>
-          <span className="flex items-center gap-1.5 text-[15px] font-bold">
-            {pending || busy ? "Booking…" : hasProfile ? "Book session" : "Add address to book"}
-            {!(pending || busy) && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
-          </span>
-        </button>
-      </div>
-    </div>
+      <Section title="Notes" hideTitle>
+        <AppField label="Notes for the provider" htmlFor="booking-notes" optional hint="Goals, injuries or anything they should know.">
+          <textarea
+            id="booking-notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            maxLength={300}
+            rows={3}
+            aria-describedby="booking-notes-hint"
+            className={inputClass("daily", "resize-none")}
+          />
+        </AppField>
+      </Section>
+
+      <Section title="Summary">
+        <SummaryList lines={[{ label: "1 session", paise: pricePaise }]} totalPaise={pricePaise} note={paymentMode === "online" ? "Paid now, before the booking is confirmed." : "Paid to the provider at the session."} />
+      </Section>
+
+      <StickyActionBar>
+        <ActionSummary caption={when} value={formatINR(pricePaise)} />
+        <AppButton pending={working} disabled={!slot} onClick={submit}>
+          {hasProfile ? "Book" : "Add address"}
+        </AppButton>
+      </StickyActionBar>
+    </>
   );
 }

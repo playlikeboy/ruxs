@@ -1,9 +1,12 @@
+import { ScreenHeader } from "@/components/app-ui/screen-header";
+import { ActivityScreen } from "@/components/app-ui/screen";
 import { SkeletonList } from "@/components/app-ui/skeleton-list";
 
 export default function Loading() {
   return (
-    <div className="space-y-4 px-4 pt-[calc(4.5rem+env(safe-area-inset-top))]">
+    <ActivityScreen header={<ScreenHeader title="Orders" back="/app/account" backLabel="Back to Account" />}>
+      <div className="h-[52px] animate-pulse rounded-ui-control bg-sunken motion-reduce:animate-none" aria-hidden="true" />
       <SkeletonList variant="list" count={4} label="Loading orders" />
-    </div>
+    </ActivityScreen>
   );
 }

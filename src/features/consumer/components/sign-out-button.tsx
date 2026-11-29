@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { Loader2, LogOut } from "lucide-react";
 import { useHexclaveApp } from "@hexclave/next";
 
+/** Signs out. Callers style it (the household Account passes actionClass "danger"). */
 export function SignOutButton({ className = "" }: { className?: string }) {
   const app = useHexclaveApp();
   const router = useRouter();
@@ -14,6 +15,7 @@ export function SignOutButton({ className = "" }: { className?: string }) {
     <button
       type="button"
       disabled={pending}
+      aria-busy={pending || undefined}
       onClick={async () => {
         setPending(true);
         try {
@@ -24,9 +26,13 @@ export function SignOutButton({ className = "" }: { className?: string }) {
           setPending(false);
         }
       }}
-      className={"flex items-center gap-2 font-semibold disabled:opacity-60 " + className}
+      className={"items-center gap-2 font-semibold disabled:opacity-60 " + (className.includes("flex") ? "" : "flex ") + className}
     >
-      <LogOut className="h-4 w-4" aria-hidden="true" />
+      {pending ? (
+        <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+      ) : (
+        <LogOut className="h-5 w-5" aria-hidden="true" />
+      )}
       {pending ? "Signing out…" : "Sign out"}
     </button>
   );

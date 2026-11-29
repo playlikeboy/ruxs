@@ -1,16 +1,16 @@
 "use client";
 
-import { UiIcon } from "@/components/ui/app-icon";
-
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Users } from "lucide-react";
+import { CheckCircle2, UserPlus } from "lucide-react";
 import { formatINR } from "@/core/money";
-import { cn } from "@/components/ui/cn";
-import { actionClass } from "@/components/app-ui/tone";
 import { enrollWorkshopAction } from "../actions";
-import { kidsPrimaryButton, kidsSecondaryButton } from "./kids-ui";
+import { Section } from "@/components/app-ui/section";
+import { AppButton, AppButtonLink } from "@/components/app-ui/button";
+import { ChoiceCard } from "@/components/app-ui/field";
+import { Notice } from "@/components/app-ui/notice";
+import { AppEmptyState } from "@/components/app-ui/empty-state";
+import { ActionSummary, StickyActionBar } from "@/components/app-ui/sticky-action-bar";
 
 interface ChildOption {
   id: string;
@@ -19,6 +19,11 @@ interface ChildOption {
   birthYear: number | null;
 }
 
+/**
+ * Reserve a workshop seat: pick the child, give guardian consent, then the one
+ * primary action ("Reserve seat") in the StickyActionBar. The fee is paid at the
+ * venue on the first day, never in the app.
+ */
 export function WorkshopEnrollForm({
   workshopId,
   pricePaise,
@@ -42,15 +47,16 @@ export function WorkshopEnrollForm({
   const [confirmed, setConfirmed] = useState(false);
   // One key per form so a retried submit is recognisable server-side.
   const [clientKey] = useState(() => `kwe-${crypto.randomUUID()}`);
+  const noChild = childProfiles.length === 0;
 
   const handleEnroll = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedChildId) {
-      setError("Please select or add a child profile.");
+      setError("Add your child before reserving a seat.");
       return;
     }
     if (!consentAccepted) {
-      setError("Please confirm guardian consent to proceed.");
+      setError("Tick the guardian consent box to reserve the seat.");
       return;
     }
 
@@ -81,130 +87,100 @@ export function WorkshopEnrollForm({
 
   if (confirmed) {
     return (
-      <div role="status" className="rounded-[20px] border border-kids-ink/10 bg-white p-6 text-center">
-        <CheckCircle2 className="mx-auto h-12 w-12 text-good" aria-hidden="true" />
-        <h3 className="mt-2 text-lg font-semibold text-kids-ink">
-          Seat reserved <UiIcon name="party" />
-        </h3>
-        <p className="mt-1 text-sm text-kids-ink/75">
-          Your child&apos;s seat has been reserved. Pay {formatINR(pricePaise)} at the venue on the first day. Schedule details are in your Bookings dashboard.
-        </p>
-        <div className="mt-5 flex justify-center gap-3">
-          <Link href="/app/kids/bookings" className={kidsPrimaryButton}>
-            Go to my bookings
-          </Link>
-        </div>
+      <div role="status" ref={revealOnMount} className="scroll-mt-20">
+        <AppEmptyState
+          tone="kids"
+          framed
+          icon={CheckCircle2}
+          title="Seat reserved"
+          body={`Pay ${formatINR(pricePaise)} at the venue on the first day. The schedule is in Bookings.`}
+          action={
+            <AppButtonLink tone="kids" href="/app/kids/bookings">
+              View my bookings
+            </AppButtonLink>
+          }
+        />
       </div>
     );
   }
 
   if (isFull) {
     return (
-      <div role="status" className="rounded-[20px] border border-kids-ink/10 bg-white p-5 text-center">
-        <Users className="mx-auto h-8 w-8 text-kids-ink/60" aria-hidden="true" />
-        <h3 className="mt-1 text-base font-semibold text-kids-ink">Workshop is full</h3>
-        <p className="mt-1 text-sm text-kids-ink/70">
-          All {capacity} seats are taken. Check this provider for other dates.
-        </p>
-      </div>
+      <Notice kind="warn" title="This workshop is full">
+        All {capacity} seats are taken. Check the host for other dates.
+      </Notice>
     );
   }
 
   return (
-    <form
-      onSubmit={handleEnroll}
-      className="space-y-4 rounded-[20px] border border-kids-ink/10 bg-white p-5"
-    >
-      <div className="flex items-center justify-between border-b border-kids-ink/10 pb-3">
-        <h2 className="text-base font-semibold text-kids-ink">Reserve a seat</h2>
-        <span className="text-base font-semibold tabular-nums text-kids-ink">
-          {formatINR(pricePaise)}
-        </span>
-      </div>
-
+    <form onSubmit={handleEnroll} className="space-y-8" aria-label="Reserve a seat">
       {error && (
-        <p role="alert" className="rounded-[16px] border border-bad/25 bg-bad/5 p-3 text-sm font-medium text-bad">
-          {error}
-        </p>
+        <div ref={revealOnMount} className="scroll-mt-20">
+          <Notice kind="bad" title="Couldn't reserve the seat">
+            {error}
+          </Notice>
+        </div>
       )}
 
-      {/* Select Child */}
-      <fieldset>
-        <legend className="block text-sm font-semibold text-kids-ink">
-          Which child will attend?
-        </legend>
-        {childProfiles.length === 0 ? (
-          <div className="mt-2 rounded-[16px] border border-dashed border-kids-ink/20 p-3 text-center">
-            <p className="text-sm text-kids-ink/70">
-              Add your child before reserving a seat.
-            </p>
-            <Link href="/app/kids/children" className={cn(kidsSecondaryButton, "mt-2")}>
-              Add a child
-            </Link>
-          </div>
+      <Section title="Who's going" tone="kids" href={noChild ? undefined : "/app/kids/children"} linkLabel="Manage">
+        {noChild ? (
+          <AppEmptyState
+            tone="kids"
+            framed
+            size="compact"
+            icon={UserPlus}
+            title="Add your child first"
+            body="We check the workshop fits their age."
+            action={
+              <AppButtonLink tone="kids" variant="secondary" href="/app/kids/children">
+                Add a child
+              </AppButtonLink>
+            }
+          />
         ) : (
-          <div className="mt-2 space-y-2">
-            {childProfiles.map((child) => {
-              const isSelected = selectedChildId === child.id;
-              return (
-                <label
+          <div className="space-y-3">
+            <fieldset className="space-y-2">
+              <legend className="sr-only">Which child will attend</legend>
+              {childProfiles.map((child) => (
+                <ChoiceCard
                   key={child.id}
-                  className={cn(
-                    "flex min-h-12 cursor-pointer items-center justify-between rounded-[16px] border p-3 transition-colors",
-                    isSelected ? "border-kids-ink bg-kids-sunny/30" : "border-kids-ink/15 bg-white hover:border-kids-ink/40"
-                  )}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <input
-                      type="radio"
-                      name="childId"
-                      value={child.id}
-                      checked={isSelected}
-                      onChange={() => setSelectedChildId(child.id)}
-                      className="h-4 w-4 accent-kids-ink"
-                    />
-                    <div>
-                      <span className="block text-sm font-semibold text-kids-ink">
-                        {child.displayName}
-                      </span>
-                      <span className="block text-xs text-kids-ink/65">
-                        {child.schoolClass ? `Class: ${child.schoolClass}` : "Child"}
-                      </span>
-                    </div>
-                  </div>
-                </label>
-              );
-            })}
+                  tone="kids"
+                  name="childId"
+                  value={child.id}
+                  title={child.displayName}
+                  sub={child.schoolClass ?? undefined}
+                  checked={selectedChildId === child.id}
+                  onChange={() => setSelectedChildId(child.id)}
+                />
+              ))}
+            </fieldset>
+            <label className="flex min-h-14 cursor-pointer items-start gap-3 rounded-ui-kids border border-kids-line bg-white px-4 py-3 transition-colors duration-150 hover:border-kids-ink/30 has-[:checked]:border-kids-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-kids-ink">
+              <input
+                type="checkbox"
+                checked={consentAccepted}
+                onChange={(e) => setConsentAccepted(e.target.checked)}
+                className="mt-0.5 h-5 w-5 shrink-0 accent-kids-ink focus-visible:outline-none"
+              />
+              <span className="text-ui-body text-kids-ink">
+                <span className="font-semibold">I&apos;m the parent or guardian</span>
+                <span className="block text-ui-caption text-kids-muted">I agree to my child joining every session of this workshop.</span>
+              </span>
+            </label>
           </div>
         )}
-      </fieldset>
+      </Section>
 
-      {/* Guardian Safety Consent */}
-      <div className="rounded-[20px] border border-kids-ink/10 bg-white p-3.5">
-        <label className="flex cursor-pointer items-start gap-2.5">
-          <input
-            type="checkbox"
-            checked={consentAccepted}
-            onChange={(e) => setConsentAccepted(e.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-kids-ink"
-          />
-          <div className="text-sm leading-snug text-kids-ink/80">
-            <span className="font-semibold text-kids-ink">
-              Guardian consent:
-            </span>{" "}
-            I confirm I am the parent/guardian of the child and authorize participation in all scheduled sessions.
-          </div>
-        </label>
-      </div>
-
-      {/* Submit Button */}
-      <button
-        type="submit"
-        disabled={isPending || childProfiles.length === 0}
-        className={actionClass("kids", "primary", "w-full")}
-      >
-        {isPending ? "Reserving…" : `Reserve seat · pay ${formatINR(pricePaise)} at venue`}
-      </button>
+      <StickyActionBar tone="kids">
+        <ActionSummary tone="kids" caption="Pay at the venue" value={formatINR(pricePaise)} />
+        <AppButton tone="kids" type="submit" pending={isPending} disabled={noChild}>
+          {isPending ? "Reserving…" : "Reserve seat"}
+        </AppButton>
+      </StickyActionBar>
     </form>
   );
+}
+
+/** The submit button sits at the bottom; bring the result (success or error) into view when it appears. */
+function revealOnMount(el: HTMLDivElement | null) {
+  el?.scrollIntoView({ block: "start" });
 }

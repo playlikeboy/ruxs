@@ -1,18 +1,23 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarClock, Home, MapPin, Star, Store, Video } from "lucide-react";
+import { CalendarClock, CalendarDays, Clock, Home, LifeBuoy, MapPin, Star, Store, Video } from "lucide-react";
 import { formatINR } from "@/core/money";
 import { MODE_LABEL, canCancelBooking, formatSlotTime } from "@/core/booking";
 import { dayLabelIST, todayIST } from "@/core/time";
 import { getMyBooking } from "@/features/bookings/queries";
-import { BookingStatus, PAYMENT_LABEL } from "@/features/bookings/components/booking-status";
+import { BookingStatusPill, PAYMENT_LABEL, bookingSteps } from "@/features/bookings/components/booking-status";
 import { CancelBookingButton } from "@/features/bookings/components/booking-buttons";
 import { PayBookingButton } from "@/features/payments/components/pay-buttons";
 import { ScreenHeader } from "@/components/app-ui/screen-header";
+import { ActivityScreen } from "@/components/app-ui/screen";
+import { Section } from "@/components/app-ui/section";
+import { StatusSteps } from "@/components/app-ui/status-steps";
+import { Notice } from "@/components/app-ui/notice";
+import { FactList, SummaryList } from "@/components/app-ui/fact-list";
 import { ListGroup, ListRow } from "@/components/app-ui/list-row";
-import { actionClass } from "@/components/app-ui/tone";
+import { ActionSummary, StickyActionBar } from "@/components/app-ui/sticky-action-bar";
+import { AppButtonLink } from "@/components/app-ui/button";
 
-export const metadata = { title: "Booking" };
+export const metadata = { title: "Session" };
 
 export default async function BookingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,7 +27,9 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   const now = new Date();
   const ModeIcon = b.mode === "home" ? Home : b.mode === "online" ? Video : MapPin;
   const heldUntil = b.status === "held" && b.heldUntil != null && b.heldUntil > now ? b.heldUntil : null;
+  const holdExpired = b.status === "held" && !heldUntil;
   const cancellable = b.status === "held" || (b.status === "confirmed" && canCancelBooking(b.startsAt, now, row.cancelCutoffHours));
+  const finished = ["done", "cancelled", "no_show"].includes(b.status);
   const where =
     b.mode === "home"
       ? b.address
@@ -30,69 +37,94 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
         ? `${row.vendorName}, ${row.vendorArea}, ${row.vendorCity}`
         : "The provider shares a video link before the session.";
 
+  const day = dayLabelIST(todayIST(b.startsAt));
+  const time = `${formatSlotTime(b.startsAt)} – ${formatSlotTime(b.endsAt)}`;
+  const progress = bookingSteps(b.status, `${day}, ${formatSlotTime(b.startsAt)}`);
+
   return (
-    <div className="pb-10">
-      <ScreenHeader title={row.serviceName ?? "Session"} back="/app/bookings" backLabel="Back to Bookings" />
-      <div className="space-y-6 px-4 pt-4">
-        <section aria-label="Session" className="space-y-1">
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-[22px] font-bold leading-tight text-ink">{dayLabelIST(todayIST(b.startsAt))}</p>
-            <BookingStatus status={b.status} />
+    <ActivityScreen
+      header={<ScreenHeader title={row.serviceName ?? "Session"} subtitle={b.number} back="/app/bookings" backLabel="Back to Sessions" />}
+      footer={
+        heldUntil ? (
+          <StickyActionBar>
+            <ActionSummary caption={`Held until ${formatSlotTime(heldUntil)}`} value={formatINR(b.pricePaise)} />
+            <div className="shrink-0">
+              <PayBookingButton bookingId={b.id} pricePaise={b.pricePaise} block={false} />
+            </div>
+          </StickyActionBar>
+        ) : undefined
+      }
+    >
+      <Section title="Status">
+        {holdExpired ? (
+          <Notice kind="warn" title="The hold ran out">
+            The 15-minute hold ended before payment. Book again to get a slot.
+          </Notice>
+        ) : (
+          <div className="space-y-4 rounded-ui-card border border-line bg-surface p-4">
+            <BookingStatusPill status={b.status} />
+            <StatusSteps
+              steps={progress.steps}
+              current={progress.current}
+              stopped={progress.stopped && b.status === "cancelled" ? (b.cancelReason ?? progress.stopped) : progress.stopped}
+            />
           </div>
-          <p className="text-[17px] tabular-nums text-ink">
-            {formatSlotTime(b.startsAt)} – {formatSlotTime(b.endsAt)}
-            {row.durationMinutes ? ` · ${row.durationMinutes} min` : ""}
-          </p>
-          <p className="flex items-start gap-1.5 pt-1 text-[15px] text-muted">
-            <ModeIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="min-w-0">
-              {MODE_LABEL[b.mode] ?? b.mode} · {where}
-            </span>
-          </p>
-          <p className="text-[13px] tabular-nums text-muted">{b.number}</p>
-          {b.status === "held" && !heldUntil && <p className="pt-1 text-[15px] font-semibold text-warn">The 15-minute hold ran out. Book again to get a slot.</p>}
-          {b.status === "cancelled" && <p className="pt-1 text-[15px] text-bad">{b.cancelReason ?? "This session was cancelled."}</p>}
-        </section>
+        )}
+        {heldUntil && (
+          <Notice kind="info" title={`Slot held until ${formatSlotTime(heldUntil)}`}>
+            Pay before then to keep it.
+          </Notice>
+        )}
+      </Section>
 
-        <ListGroup label="Booking details">
-          <ListRow href={`/app/store/${row.vendorSlug}`} icon={Store} title={row.vendorName} sub="With" />
-          <ListRow
-            title={formatINR(b.pricePaise)}
-            sub={`${b.paymentMode === "online" ? "Online" : "At the session"} · ${PAYMENT_LABEL[b.paymentStatus] ?? b.paymentStatus}`}
-          />
-        </ListGroup>
-        {b.notes && <p className="break-words text-[15px] text-muted">Your note: {b.notes}</p>}
+      <FactList
+        items={[
+          { icon: CalendarDays, label: "Day", value: day },
+          { icon: Clock, label: "Time", value: <span className="tabular-nums">{row.durationMinutes ? `${formatSlotTime(b.startsAt)} · ${row.durationMinutes} min` : time}</span> },
+          { icon: ModeIcon, label: "Where", value: MODE_LABEL[b.mode] ?? b.mode },
+          { icon: Store, label: "With", value: row.vendorName },
+        ]}
+      />
 
+      <Section title={b.mode === "online" ? "Joining" : "Address"}>
+        <div className="flex gap-3 rounded-ui-card border border-line bg-surface p-4">
+          <ModeIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand-deep" aria-hidden="true" />
+          <p className="min-w-0 text-ui-body text-ink [overflow-wrap:anywhere]">{where}</p>
+        </div>
+      </Section>
+
+      <Section title="Payment">
+        <SummaryList
+          lines={[{ label: "Session", paise: b.pricePaise }]}
+          totalPaise={b.pricePaise}
+          note={`${b.paymentMode === "online" ? "Online" : "Pay at the session"} · ${PAYMENT_LABEL[b.paymentStatus] ?? b.paymentStatus}`}
+        />
+        {b.notes && <p className="text-ui-caption text-muted [overflow-wrap:anywhere]">Your note: {b.notes}</p>}
+      </Section>
+
+      {(finished || cancellable) && (
         <div className="space-y-3">
-          {heldUntil && (
-            <>
-              <p className="text-[15px] text-muted">Your slot is held until {formatSlotTime(heldUntil)}.</p>
-              <PayBookingButton bookingId={b.id} pricePaise={b.pricePaise} />
-            </>
-          )}
-          {["done", "cancelled", "no_show"].includes(b.status) && (
-            <Link href={`/app/store/${row.vendorSlug}`} className={actionClass("daily", "secondary", "w-full")}>
-              <CalendarClock className="h-4 w-4" aria-hidden="true" /> Book again
-            </Link>
+          {finished && (
+            <AppButtonLink variant="secondary" block icon={CalendarClock} href={`/app/store/${row.vendorSlug}`}>
+              Book again
+            </AppButtonLink>
           )}
           {cancellable && (
-            <div className="text-center">
-              <CancelBookingButton bookingId={b.id} className="inline-flex min-h-11 items-center rounded-control px-3 text-[15px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
-              <p className="text-[13px] text-muted">Free up to {row.cancelCutoffHours} h before the session.</p>
-            </div>
-          )}
-          {b.status === "done" && (
-            <div className="text-center">
-              <Link
-                href={`/app/store/${row.vendorSlug}#reviews`}
-                className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <Star className="h-4 w-4" aria-hidden="true" /> Rate {row.vendorName}
-              </Link>
+            <div className="space-y-2">
+              <CancelBookingButton bookingId={b.id} />
+              <p className="text-center text-ui-caption text-muted">Free up to {row.cancelCutoffHours} h before the session.</p>
             </div>
           )}
         </div>
-      </div>
-    </div>
+      )}
+
+      <Section title="Help">
+        <ListGroup label="Help with this session">
+          <ListRow href={`/app/store/${row.vendorSlug}`} icon={Store} title={row.vendorName} sub="See services and slots" />
+          {b.status === "done" && <ListRow href={`/app/store/${row.vendorSlug}#reviews`} icon={Star} title={`Rate ${row.vendorName}`} sub="Help other families choose" />}
+          <ListRow href="/app/tickets" icon={LifeBuoy} title="Help and support" sub="Report a problem with this session" />
+        </ListGroup>
+      </Section>
+    </ActivityScreen>
   );
 }

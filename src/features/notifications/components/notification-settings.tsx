@@ -7,15 +7,17 @@ import {
   sendTestNotificationEmail,
   updateNotificationPreferences,
 } from "@/features/notifications/actions";
+import { Pill } from "@/components/app-ui/pill";
+import { actionClass } from "@/components/app-ui/tone";
 import type { NotificationPreferences } from "@/features/notifications/types";
 
 type EmailPrefKey = "emailOrders" | "emailPlans" | "emailBills" | "emailReviews";
 
 const EMAIL_TOGGLES: { key: EmailPrefKey; title: string; detail: string }[] = [
-  { key: "emailOrders", title: "Orders & deliveries", detail: "Order confirmed, preparing, dispatched, and delivered" },
-  { key: "emailPlans", title: "Daily plans & skips", detail: "Confirmation when you take today off or resume plans" },
-  { key: "emailBills", title: "Monthly bills & receipts", detail: "Monthly khata statements and payment receipts" },
-  { key: "emailReviews", title: "Reviews & replies", detail: "Notifies you when store owners reply to your review" },
+  { key: "emailOrders", title: "Orders and deliveries", detail: "Confirmed, being prepared, on the way, delivered" },
+  { key: "emailPlans", title: "Plans and skips", detail: "When you take a day off or resume" },
+  { key: "emailBills", title: "Bills and receipts", detail: "Monthly statements and payment receipts" },
+  { key: "emailReviews", title: "Review replies", detail: "When a store replies to your review" },
 ];
 
 /** Shows a local notification; some mobile browsers only allow this through the service worker. */
@@ -120,36 +122,38 @@ export function NotificationSettings({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-black/10 bg-white p-5 shadow-xs">
-        <div className="flex items-center justify-between gap-3 border-b border-black/5 pb-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-peach text-accent">
-              <Mail className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div>
-              <h3 className="text-[15px] font-semibold text-ink">Email Notifications</h3>
-              <p className="text-xs text-muted">From notifications.ruxs.in</p>
-            </div>
+      <section aria-labelledby="notif-email" className="space-y-1">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Mail className="h-5 w-5 shrink-0 text-brand-deep" aria-hidden="true" />
+            <h3 id="notif-email" className="text-ui-body font-semibold text-ink">
+              Email
+            </h3>
           </div>
           {userEmail && (
             <button
               type="button"
               disabled={testingEmail}
+              aria-busy={testingEmail || undefined}
               onClick={handleTestEmail}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-black/10 bg-white px-2.5 text-xs font-semibold text-ink hover:bg-neutral-50 active:scale-95 disabled:opacity-50"
+              className={actionClass("daily", "quiet", "-mr-2 shrink-0 px-2", "sm")}
             >
-              <Send className="h-3 w-3 text-accent" aria-hidden="true" />
-              {testingEmail ? "Sending…" : "Send test email"}
+              <Send className="h-4 w-4" aria-hidden="true" />
+              {testingEmail ? "Sending…" : "Send a test"}
             </button>
           )}
         </div>
 
-        <ul className="divide-y divide-black/5">
+        <ul role="list" className="divide-y divide-line">
           {EMAIL_TOGGLES.map((t) => (
-            <li key={t.key} className="flex items-center justify-between gap-4 py-3.5">
-              <div>
-                <p id={`pref-${t.key}`} className="text-sm font-medium text-ink">{t.title}</p>
-                <p id={`pref-${t.key}-desc`} className="text-xs text-muted">{t.detail}</p>
+            <li key={t.key} className="flex min-h-14 items-center justify-between gap-4 py-3">
+              <div className="min-w-0">
+                <p id={`pref-${t.key}`} className="text-ui-body text-ink">
+                  {t.title}
+                </p>
+                <p id={`pref-${t.key}-desc`} className="text-ui-caption text-muted">
+                  {t.detail}
+                </p>
               </div>
               <button
                 type="button"
@@ -159,69 +163,64 @@ export function NotificationSettings({
                 aria-describedby={`pref-${t.key}-desc`}
                 disabled={pending}
                 onClick={() => handleToggle(t.key)}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-wait disabled:opacity-70 ${
-                  prefs[t.key] ? "bg-ink" : "bg-neutral-300"
-                }`}
+                className="group/switch -mr-1 flex h-11 w-14 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-70"
               >
                 <span
                   aria-hidden="true"
-                  className={`mt-0.5 inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
-                    prefs[t.key] ? "translate-x-5.5" : "translate-x-0.5"
-                  }`}
-                />
+                  className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-150 ${prefs[t.key] ? "bg-brand-deep" : "bg-line"}`}
+                >
+                  <span
+                    className={`inline-block h-6 w-6 rounded-full bg-white transition-transform duration-150 ease-ui motion-reduce:transition-none ${
+                      prefs[t.key] ? "translate-x-[22px]" : "translate-x-0.5"
+                    }`}
+                  />
+                </span>
               </button>
             </li>
           ))}
         </ul>
-      </div>
+      </section>
 
-      <div className="rounded-2xl border border-black/10 bg-white p-5 shadow-xs">
+      <section aria-labelledby="notif-device" className="space-y-3 border-t border-line pt-5">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky text-neutral-800">
-              <Smartphone className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div>
-              <h3 className="text-[15px] font-semibold text-ink">PWA &amp; Device Notifications</h3>
-              <p className="text-xs text-muted">Alerts on your phone or desktop screen</p>
+          <div className="flex min-w-0 items-center gap-2">
+            <Smartphone className="h-5 w-5 shrink-0 text-brand-deep" aria-hidden="true" />
+            <div className="min-w-0">
+              <h3 id="notif-device" className="text-ui-body font-semibold text-ink">
+                This device
+              </h3>
+              <p className="text-ui-caption text-muted">Alerts on your phone or computer</p>
             </div>
           </div>
           {pushStatus === "granted" ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-mint px-2.5 py-1 text-xs font-semibold text-good">
-              <Check className="h-3.5 w-3.5" aria-hidden="true" /> Enabled
-            </span>
+            <Pill tone="good" icon={Check}>
+              On
+            </Pill>
           ) : pushStatus === "unsupported" ? (
-            <span className="text-xs text-muted">Not supported in this browser</span>
+            <Pill tone="neutral">Not supported</Pill>
           ) : (
-            <button
-              type="button"
-              onClick={handleRequestPush}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-ink px-3 text-xs font-semibold text-white hover:bg-ink/90 active:scale-95"
-            >
-              <Bell className="h-3 w-3" aria-hidden="true" /> Turn on
+            <button type="button" onClick={handleRequestPush} className={actionClass("daily", "secondary", "shrink-0", "sm")}>
+              <Bell className="h-4 w-4" aria-hidden="true" /> Turn on
             </button>
           )}
         </div>
 
         {pushStatus === "granted" && (
-          <div className="mt-4 flex items-center justify-between border-t border-black/5 pt-3">
-            <p className="text-xs text-muted">Device push is active for this device</p>
-            <button
-              type="button"
-              onClick={() => {
-                if (showLocalNotification("RUXs test notification", "Push notifications are working on this device.")) {
-                  toast.success("Device notification sent");
-                } else {
-                  toast.error("This browser can't show a test notification here.");
-                }
-              }}
-              className="text-xs font-semibold text-accent hover:underline"
-            >
-              Test push alert
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (showLocalNotification("RUXs test notification", "Push notifications are working on this device.")) {
+                toast.success("Device notification sent");
+              } else {
+                toast.error("This browser can't show a test notification here.");
+              }
+            }}
+            className={actionClass("daily", "quiet", "-ml-2 px-2", "sm")}
+          >
+            Send a test alert
+          </button>
         )}
-      </div>
+      </section>
     </div>
   );
 }

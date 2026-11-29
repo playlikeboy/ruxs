@@ -1,43 +1,72 @@
+import { MapPin } from "lucide-react";
 import { notFound } from "next/navigation";
+import { CoverArt } from "@/components/ui/cover-art";
+import { ListGroup, ListRow } from "@/components/app-ui/list-row";
+import { Notice } from "@/components/app-ui/notice";
 import { PriceTag } from "@/components/app-ui/price-tag";
 import { ScreenHeader } from "@/components/app-ui/screen-header";
+import { CheckoutScreen } from "@/components/app-ui/screen";
+import { Section } from "@/components/app-ui/section";
+import { Thumb } from "@/components/app-ui/thumb";
 import { addDaysIST, todayIST } from "@/core/time";
 import { getMyProfile, getSubscribableProduct } from "@/features/consumer/queries";
-import { StoreCover } from "@/features/consumer/components/store-cover";
 import { SubscribeForm } from "@/features/consumer/components/subscribe-form";
-import { getCategoryMap } from "@/features/platform/queries";
+import { clockLabel } from "@/lib/clock";
 
-export const metadata = { title: "Subscribe" };
+export const metadata = { title: "Start a plan" };
 
 export default async function SubscribePage({ params }: { params: Promise<{ slug: string; productId: string }> }) {
   const { slug, productId } = await params;
-  const [{ profile }, row, category] = await Promise.all([getMyProfile(), getSubscribableProduct(productId), getCategoryMap()]);
+  const [{ profile }, row] = await Promise.all([getMyProfile(), getSubscribableProduct(productId)]);
   if (!row || row.vendor.slug !== slug) notFound();
   const { product, vendor } = row;
+  const next = encodeURIComponent(`/app/store/${slug}/subscribe/${productId}`);
 
   return (
-    <div className="pb-40">
-      <ScreenHeader title="Start a plan" back={`/app/store/${slug}`} backLabel={`Back to ${vendor.name}`} />
-      <div className="space-y-6 px-4 pt-4">
-        <div className="flex items-center gap-4">
-          <StoreCover cover={category(product.kind)} alt="" className="h-16 w-16 shrink-0 rounded-control" />
-          <div className="min-w-0">
-            <h2 className="text-[17px] font-semibold leading-snug text-ink">{product.name}</h2>
-            <p className="truncate text-[13px] text-muted">{vendor.name}</p>
-            <PriceTag paise={product.pricePaise} unit={`per delivery · ${product.shift}`} className="mt-0.5" />
+    <CheckoutScreen
+      header={<ScreenHeader title="Start a plan" subtitle={vendor.name} back={`/app/store/${slug}`} backLabel={`Back to ${vendor.name}`} />}
+      notice={
+        <Notice kind="info" title={`Change or skip by ${clockLabel(product.cutoffAt)}`}>
+          Skip or change any day from Plans until {clockLabel(product.cutoffAt)} on that day.
+        </Notice>
+      }
+      // SubscribeForm pins its own StickyActionBar (it needs the form state); this reserves the space for it.
+      action={<></>}
+    >
+      <Section title="Your plan">
+        <div className="flex items-center gap-3 rounded-ui-card border border-line bg-surface p-3">
+          <Thumb size="lg" cover={<CoverArt theme={product.kind} />} />
+          <div className="min-w-0 flex-1">
+            <p className="line-clamp-2 text-ui-body font-semibold text-ink">{product.name}</p>
+            <p className="truncate text-ui-caption text-muted">
+              {[vendor.name, product.shift ? product.shift.charAt(0).toUpperCase() + product.shift.slice(1) : null].filter(Boolean).join(" · ")}
+            </p>
+            <PriceTag paise={product.pricePaise} unit="per delivery" className="mt-1" />
           </div>
         </div>
-        <p className="text-[13px] text-muted tabular-nums">Change or skip a day until {product.cutoffAt} on that day.</p>
-        <SubscribeForm
-          productId={product.id}
-          pricePaise={product.pricePaise}
-          depositPaise={product.depositPaise}
-          assetName={product.assetName}
-          minStart={addDaysIST(todayIST(), 1)}
-          hasAddress={!!profile}
-          unit={product.assetName ?? (product.kind === "tiffin" ? "tiffin" : "unit")}
-        />
-      </div>
-    </div>
+      </Section>
+      <SubscribeForm
+        productId={product.id}
+        pricePaise={product.pricePaise}
+        depositPaise={product.depositPaise}
+        assetName={product.assetName}
+        minStart={addDaysIST(todayIST(), 1)}
+        hasAddress={!!profile}
+        unit={product.assetName ?? (product.kind === "tiffin" ? "tiffin" : "unit")}
+        where={
+          <Section title="Deliver to">
+            <ListGroup label="Delivery address">
+              <ListRow
+                icon={MapPin}
+                title={profile ? `${profile.flat}, ${profile.society}` : "Add your address"}
+                sub={profile ? profile.area : "Needed before the first delivery"}
+                href={`/app/account?next=${next}`}
+                trailing={<span className="text-ui-body font-semibold text-accent">{profile ? "Change" : "Add"}</span>}
+              />
+            </ListGroup>
+          </Section>
+        }
+      />
+    </CheckoutScreen>
   );
 }

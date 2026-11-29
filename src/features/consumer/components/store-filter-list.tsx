@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { StoreCard as StoreCardData } from "@/features/consumer/queries";
-import { SearchX } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ChevronDown, SearchX } from "lucide-react";
+import { cn } from "@/components/ui/cn";
+import { AppButton } from "@/components/app-ui/button";
 import { AppEmptyState } from "@/components/app-ui/empty-state";
-import { actionClass } from "@/components/app-ui/tone";
+import { CardList } from "@/components/app-ui/media-card";
+import type { StoreCard as StoreCardData } from "@/features/consumer/queries";
 import { StoreCard } from "./store-card";
 
 type SortOption = "recommended" | "distance" | "rating" | "price";
@@ -18,12 +20,19 @@ const SORT_LABELS: Record<SortOption, string> = {
 
 const PAGE = 8;
 
+/** Same shape as the kit's ChipLinks, for toggles that filter in place. */
 const chip = (on: boolean) =>
-  "inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-[15px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
-  (on ? "border-ink bg-ink text-white" : "border-line bg-surface text-ink hover:border-ink/30");
+  cn(
+    "inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-ui-body font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+    on ? "border-ink bg-ink text-white" : "border-line bg-surface text-ink hover:border-ink/25"
+  );
 
-/** Filter chips, a sort and "Show more" paging over the stores the server already geofenced. */
-export function StoreFilterList({ stores }: { stores: StoreCardData[] }) {
+/**
+ * Catalog results for stores the server already geofenced: one row of filter
+ * chips (the radius chip first, then sort, Open now, Daily plans and, when
+ * asked, the categories present), a result count, row cards, and "Show more".
+ */
+export function StoreFilterList({ stores, leading, showCategories = true }: { stores: StoreCardData[]; leading?: ReactNode; showCategories?: boolean }) {
   const [sort, setSort] = useState<SortOption>("recommended");
   const [category, setCategory] = useState("all");
   const [onlyOpen, setOnlyOpen] = useState(false);
@@ -64,22 +73,32 @@ export function StoreFilterList({ stores }: { stores: StoreCardData[] }) {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <label className="sr-only" htmlFor="store-sort">Sort stores</label>
-        <select
-          id="store-sort"
-          value={sort}
-          onChange={(e) => setSort(e.target.value as SortOption)}
-          className="min-h-11 shrink-0 rounded-full border border-line bg-surface px-4 text-base font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          {(Object.keys(SORT_LABELS) as SortOption[]).map((k) => (
-            <option key={k} value={k}>{SORT_LABELS[k]}</option>
-          ))}
-        </select>
-        <button type="button" aria-pressed={onlyOpen} onClick={pick(() => setOnlyOpen(!onlyOpen))} className={chip(onlyOpen)}>Open now</button>
-        <button type="button" aria-pressed={onlySubscription} onClick={pick(() => setOnlySubscription(!onlySubscription))} className={chip(onlySubscription)}>Daily plans</button>
-        {categories.length > 1 &&
+    <div>
+      <div role="group" aria-label="Filter stores" className="-mx-4 flex items-center gap-2 overflow-x-auto overscroll-x-contain px-4 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {leading}
+        <label className="relative inline-flex min-h-11 shrink-0 items-center rounded-full border border-line bg-surface pl-4 pr-9 text-ui-body font-semibold text-ink transition-colors duration-150 hover:border-ink/25 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
+          {/* Visible text at chip size; the native select sits invisibly on top at 16px (no iOS zoom). */}
+          <span aria-hidden="true" className="whitespace-nowrap">
+            {SORT_LABELS[sort]}
+          </span>
+          <span className="sr-only">Sort stores</span>
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortOption)} className="absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-full bg-transparent text-ui-input opacity-0 outline-none">
+            {(Object.keys(SORT_LABELS) as SortOption[]).map((k) => (
+              <option key={k} value={k}>
+                {SORT_LABELS[k]}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-muted" aria-hidden="true" />
+        </label>
+        <button type="button" aria-pressed={onlyOpen} onClick={pick(() => setOnlyOpen(!onlyOpen))} className={chip(onlyOpen)}>
+          Open now
+        </button>
+        <button type="button" aria-pressed={onlySubscription} onClick={pick(() => setOnlySubscription(!onlySubscription))} className={chip(onlySubscription)}>
+          Daily plans
+        </button>
+        {showCategories &&
+          categories.length > 1 &&
           categories.map((c) => (
             <button key={c.id} type="button" aria-pressed={category === c.id} onClick={pick(() => setCategory(category === c.id ? "all" : c.id))} className={chip(category === c.id)}>
               {c.label}
@@ -87,45 +106,45 @@ export function StoreFilterList({ stores }: { stores: StoreCardData[] }) {
           ))}
       </div>
 
+      <p aria-live="polite" className="pb-3 text-ui-caption text-muted tabular-nums">
+        {list.length} {list.length === 1 ? "store" : "stores"}
+      </p>
+
       {list.length === 0 ? (
         <AppEmptyState
           framed
           icon={SearchX}
           title="No stores match"
+          body="Clear the filters to see every store near you."
           action={
-            <button type="button" onClick={reset} className={actionClass("daily", "secondary")}>
+            <AppButton variant="secondary" onClick={reset}>
               Clear filters
-            </button>
+            </AppButton>
           }
         />
       ) : (
-        <>
-          <p role="status" className="sr-only">
-            {list.length} {list.length === 1 ? "store" : "stores"}
-          </p>
-          <ul role="list" className="space-y-5">
+        <div className="space-y-4">
+          <CardList label="Stores">
             {list.slice(0, shown).map((store) => (
               <li key={store.id}>
                 <StoreCard store={store} />
               </li>
             ))}
-          </ul>
+          </CardList>
           {list.length > shown ? (
-            <button
-              type="button"
-              onClick={() => setShown(shown + PAGE)}
-              className={actionClass("daily", "secondary", "w-full tabular-nums")}
-            >
+            <AppButton variant="secondary" block className="tabular-nums" onClick={() => setShown(shown + PAGE)}>
               Show more ({list.length - shown} left)
-            </button>
+            </AppButton>
           ) : (
             filtering && (
-              <button type="button" onClick={reset} className="mx-auto flex min-h-11 items-center rounded-control px-3 text-[15px] font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-                Clear filters
-              </button>
+              <div className="flex justify-center">
+                <AppButton variant="quiet" onClick={reset}>
+                  Clear filters
+                </AppButton>
+              </div>
             )
           )}
-        </>
+        </div>
       )}
     </div>
   );

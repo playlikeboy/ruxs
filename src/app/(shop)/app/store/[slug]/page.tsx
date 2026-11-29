@@ -1,23 +1,35 @@
-import { vendorPricing } from "@/core/pricing";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getPublicTypeDetails } from "@/features/vendor-types/queries";
-import { ChevronDown, ChevronLeft, Repeat } from "lucide-react";
+import { Clock, MapPin, ReceiptIndianRupee, Repeat, Truck, UtensilsCrossed } from "lucide-react";
+import { CoverArt } from "@/components/ui/cover-art";
+import { AppEmptyState } from "@/components/app-ui/empty-state";
+import { FactList } from "@/components/app-ui/fact-list";
+import { MediaHero } from "@/components/app-ui/media-hero";
+import { Notice } from "@/components/app-ui/notice";
+import { Pill } from "@/components/app-ui/pill";
+import { PriceTag } from "@/components/app-ui/price-tag";
+import { ScreenHeader } from "@/components/app-ui/screen-header";
+import { DetailScreen } from "@/components/app-ui/screen";
+import { Section } from "@/components/app-ui/section";
+import { Thumb } from "@/components/app-ui/thumb";
+import { formatINR } from "@/core/money";
+import { vendorPricing } from "@/core/pricing";
+import { isKidsVendorType } from "@/core/vendor-types";
 import { getProviderPublic } from "@/features/bookings/queries";
 import { ProviderPage } from "@/features/bookings/components/provider-page";
-import { formatINR } from "@/core/money";
-import { isKidsVendorType } from "@/core/vendor-types";
-import { getCategoryMap } from "@/features/platform/queries";
 import { getMyLocation, getStore } from "@/features/consumer/queries";
 import { AddToCart } from "@/features/consumer/components/add-to-cart";
-import { StoreCover } from "@/features/consumer/components/store-cover";
+import { distanceLabel } from "@/features/consumer/components/store-card";
 import { VegMark } from "@/features/consumer/components/veg-mark";
 import { ViewCartBar } from "@/features/consumer/components/view-cart-bar";
+import { getCategoryMap } from "@/features/platform/queries";
 import { RatingBadge } from "@/features/reviews/components/rating-badge";
 import { ReviewForm } from "@/features/reviews/components/review-form";
 import { ReviewList } from "@/features/reviews/components/review-list";
 import { canReplyToStoreReviews, getMyReviewState, getStoreReviewsPaginated } from "@/features/reviews/queries";
 import { ReportStoreButton } from "@/features/support/components/report-button";
+import { getPublicTypeDetails } from "@/features/vendor-types/queries";
+import { clockLabel } from "@/lib/clock";
 
 /** Reviews shown up front; the list pages in more on request. */
 const REVIEW_PAGE = 3;
@@ -73,6 +85,7 @@ export default async function StorePage({ params }: { params: Promise<{ slug: st
     sections.set(key, [...(sections.get(key) ?? []), item]);
   }
   const canOrder = vendor.acceptingOrders && store.inRange;
+  const earliestCutoff = menu.map((i) => i.cutoffAt).sort()[0];
 
   const storeInfo = {
     vendorSlug: vendor.slug,
@@ -83,150 +96,156 @@ export default async function StorePage({ params }: { params: Promise<{ slug: st
   };
 
   const ratingText = store.rating.average != null ? `${store.rating.average.toFixed(1)} (${store.rating.count})` : "New";
-  const distance = store.distanceKm != null ? `${store.distanceKm < 1 ? "under 1" : store.distanceKm} km` : null;
-  const hasDetails = typeDetails.highlights.length > 0 || !!vendor.description;
+  const distance = distanceLabel(store.distanceKm);
+  const about = [vendor.description, typeDetails.highlights.length > 0 ? typeDetails.highlights.join(", ") : null].filter(Boolean) as string[];
 
   return (
-    <div className="pb-40">
-      <div className="relative">
-        {vendor.coverUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- merchant-uploaded image host
-          <img src={vendor.coverUrl} alt="" className="h-44 w-full object-cover" />
+    <DetailScreen
+      header={<ScreenHeader title={vendor.name} titleAs="span" back="/app" backLabel="Back to Explore" />}
+      hero={
+        <MediaHero
+          image={vendor.coverUrl}
+          cover={<CoverArt theme={primary} />}
+          pill={
+            vendor.acceptingOrders ? (
+              <Pill tone="good" dot>
+                Open
+              </Pill>
+            ) : (
+              <Pill tone="bad" dot>
+                Closed
+              </Pill>
+            )
+          }
+          title={vendor.name}
+          meta={
+            <p className="truncate tabular-nums">
+              <a href="#reviews" className="rounded-sm font-semibold text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                <span className="sr-only">Rating </span>
+                {ratingText}
+              </a>
+              {" · "}
+              {vendor.area}
+              {distance && ` · ${distance}`}
+            </p>
+          }
+        />
+      }
+      action={<ViewCartBar onlyFor={vendor.slug} />}
+    >
+      {!store.visible ? (
+        <Notice kind="bad" title="Outside your search radius">
+          This store is more than {store.searchRadiusKm} km away and doesn&apos;t deliver to you.
+        </Notice>
+      ) : (
+        !store.inRange && (
+          <Notice kind="warn" title="Outside this store's delivery area">
+            It delivers within {vendor.serviceRadiusKm} km. You can browse, not order.
+          </Notice>
+        )
+      )}
+
+      <FactList
+        items={[
+          { icon: Truck, label: "Delivery", value: vendor.deliveryFeePaise === 0 ? "Free" : formatINR(vendor.deliveryFeePaise) },
+          { icon: Clock, label: "Order by", value: earliestCutoff ? clockLabel(earliestCutoff) : "Any time" },
+          { icon: ReceiptIndianRupee, label: "Min order", value: vendor.minOrderPaise > 0 ? formatINR(vendor.minOrderPaise) : "None" },
+          { icon: MapPin, label: "Delivers within", value: `${vendor.serviceRadiusKm} km` },
+        ]}
+      />
+
+      <Section title="Menu">
+        {menu.length === 0 ? (
+          <AppEmptyState framed size="compact" icon={UtensilsCrossed} title="Nothing on the menu yet" body="Check back soon." />
         ) : (
-          <StoreCover cover={category(primary)} alt={vendor.name} className="h-44 w-full" />
-        )}
-        <Link
-          href="/app"
-          aria-label="Back to Explore"
-          className="absolute left-4 top-[calc(1rem+env(safe-area-inset-top))] flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          <ChevronLeft className="h-6 w-6" aria-hidden="true" />
-        </Link>
-      </div>
-
-      <div className="space-y-8 px-4 pt-4">
-        <section aria-labelledby="store-name" className="space-y-1">
-          <h1 id="store-name" className="text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink [text-wrap:balance]">{vendor.name}</h1>
-          <p className="truncate text-[13px] text-muted tabular-nums">
-            <a href="#reviews" className="rounded-sm font-semibold text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-              <span className="sr-only">Rating </span>
-              {ratingText}
-            </a>
-            {" · "}
-            {vendor.area}
-            {distance && ` · ${distance}`}
-          </p>
-          <p className="text-[15px] tabular-nums text-muted">
-            <span className={vendor.acceptingOrders ? "font-semibold text-good" : "font-semibold text-bad"}>{vendor.acceptingOrders ? "Open" : "Closed"}</span>
-            {" · "}
-            {vendor.deliveryFeePaise === 0 ? "Free delivery" : `${formatINR(vendor.deliveryFeePaise)} delivery`}
-          </p>
-          {!store.visible ? (
-            <p className="text-[15px] font-medium text-bad">Outside your {store.searchRadiusKm} km search radius. This store doesn&apos;t deliver to you.</p>
-          ) : (
-            !store.inRange && <p className="text-[15px] font-medium text-warn">Outside this store&apos;s {vendor.serviceRadiusKm} km delivery area. You can browse, not order.</p>
-          )}
-          {vendor.description && <p className="line-clamp-3 pt-2 text-[15px] leading-relaxed text-ink">{vendor.description}</p>}
-          {hasDetails && (
-            <ul role="list" className="mt-3 overflow-hidden rounded-card border border-line bg-surface">
-              <li>
-                <details className="group">
-                  <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-[15px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
-                    <span className="min-w-0 flex-1 truncate">Store details</span>
-                    <ChevronDown className="h-5 w-5 shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
-                  </summary>
-                  <div className="space-y-2 px-4 pb-4 text-[15px] leading-relaxed text-ink">
-                    {typeDetails.highlights.length > 0 && <p>{typeDetails.highlights.join(", ")}</p>}
-                    {vendor.description && <p className="whitespace-pre-line">{vendor.description}</p>}
-                    <p className="text-muted">Delivers within {vendor.serviceRadiusKm} km.</p>
-                  </div>
-                </details>
-              </li>
-            </ul>
-          )}
-        </section>
-
-        <section aria-labelledby="menu-heading" className="space-y-3">
-          <h2 id="menu-heading" className="text-[17px] font-semibold leading-tight text-ink">Menu</h2>
-          {menu.length === 0 && <p className="text-[15px] text-muted">Nothing on the menu yet. Check back soon.</p>}
-          {Array.from(sections.entries()).map(([title, list]) => (
-            <div key={title} className="pt-2">
-              <h3 className="text-[13px] font-semibold text-muted">{title}</h3>
-              <ul role="list" className="divide-y divide-line">
-                {list.map((item) => {
-                  const firstChip = (typeDetails.itemChips.get(item.id) ?? [])[0];
-                  const line = [firstChip, item.description].filter(Boolean).join(" · ");
-                  return (
-                    <li key={item.id} className="flex gap-4 py-4">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start gap-2">
-                          <span className="pt-1">
-                            <VegMark isVeg={item.isVeg} />
-                          </span>
-                          <h4 className="min-w-0 break-words text-[15px] font-semibold leading-snug text-ink">{item.name}</h4>
-                        </div>
-                        <p className="mt-0.5 text-[15px] font-semibold text-ink tabular-nums">{formatINR(item.pricePaise)}</p>
-                        {line && <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-muted">{line}</p>}
-                        {item.depositPaise > 0 && item.assetName && (
-                          <p className="mt-1 text-[13px] text-muted tabular-nums">+ {formatINR(item.depositPaise)} refundable {item.assetName} deposit on plans</p>
-                        )}
-                        {item.allowSubscription && item.isAvailable && store.inRange && (
-                          <Link
-                            href={`/app/store/${vendor.slug}/subscribe/${item.id}`}
-                            className="mt-1 inline-flex min-h-11 items-center gap-1 rounded-control text-[15px] font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                          >
-                            <Repeat className="h-4 w-4" aria-hidden="true" /> Subscribe
-                            <span className="sr-only"> to {item.name}</span>
-                          </Link>
-                        )}
-                      </div>
-                      <div className="relative flex w-24 shrink-0 flex-col items-center">
-                        {item.imageUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- merchant-uploaded image host
-                          <img src={item.imageUrl} alt="" width={96} height={96} loading="lazy" decoding="async" className="h-24 w-24 rounded-control object-cover" />
-                        ) : (
-                          <StoreCover cover={category(item.kind)} alt="" className="h-24 w-24 rounded-control" />
-                        )}
-                        {item.allowOneTime && (
-                          <div className="-mt-5">
-                            <AddToCart
-                              store={storeInfo}
-                              item={{ productId: item.id, name: item.name, unitPricePaise: item.pricePaise, isVeg: item.isVeg }}
-                              disabled={!item.isAvailable || !canOrder}
-                            />
+          <div className="space-y-6">
+            {Array.from(sections.entries()).map(([title, list]) => (
+              <Section key={title} title={title} level={3} id={`menu-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}>
+                <ul role="list" className="divide-y divide-line overflow-hidden rounded-ui-card border border-line bg-surface">
+                  {list.map((item) => {
+                    const firstChip = (typeDetails.itemChips.get(item.id) ?? [])[0];
+                    const line = [firstChip, item.description].filter(Boolean).join(" · ");
+                    const canSubscribe = item.allowSubscription && item.isAvailable && store.inRange;
+                    return (
+                      <li key={item.id} className="flex gap-3 p-4">
+                        <Thumb size="lg" image={item.imageUrl} cover={<CoverArt theme={item.kind} />} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start gap-2">
+                            <span className="pt-[3px]">
+                              <VegMark isVeg={item.isVeg} />
+                            </span>
+                            <h4 className="line-clamp-2 min-w-0 text-ui-body font-semibold text-ink">{item.name}</h4>
                           </div>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </section>
-
-        <section id="reviews" aria-labelledby="reviews-heading" className="scroll-mt-4 space-y-3">
-          <div className="flex min-h-11 items-center justify-between gap-3">
-            <h2 id="reviews-heading" className="text-[17px] font-semibold leading-tight text-ink">Reviews</h2>
-            <RatingBadge rating={store.rating} />
+                          {line && <p className="mt-0.5 line-clamp-2 text-ui-caption text-muted">{line}</p>}
+                          {item.depositPaise > 0 && item.assetName && (
+                            <p className="mt-0.5 text-ui-caption text-muted tabular-nums">
+                              + {formatINR(item.depositPaise)} refundable {item.assetName} deposit on plans
+                            </p>
+                          )}
+                          <div className="mt-2 flex min-h-11 items-center justify-between gap-2">
+                            <PriceTag paise={item.pricePaise} />
+                            {item.allowOneTime && (
+                              <AddToCart
+                                store={storeInfo}
+                                item={{ productId: item.id, name: item.name, unitPricePaise: item.pricePaise, isVeg: item.isVeg }}
+                                disabled={!item.isAvailable || !canOrder}
+                              />
+                            )}
+                          </div>
+                          {canSubscribe && (
+                            <Link
+                              href={`/app/store/${vendor.slug}/subscribe/${item.id}`}
+                              className="-ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-ui-control px-1 text-ui-body font-semibold text-accent hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                            >
+                              <Repeat className="h-4 w-4" aria-hidden="true" /> Subscribe daily
+                              <span className="sr-only"> to {item.name}</span>
+                            </Link>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Section>
+            ))}
           </div>
-          {myReview.eligible && <ReviewForm vendorSlug={vendor.slug} initialRating={myReview.mine?.rating} initialComment={myReview.mine?.comment} />}
-          <ReviewList
-            reviews={reviewData.reviews}
-            total={reviewData.total}
-            vendorId={vendor.id}
-            vendorSlug={vendor.slug}
-            storeName={vendor.name}
-            canReply={canReply}
-            pageSize={REVIEW_PAGE}
-          />
-        </section>
+        )}
+      </Section>
 
-        <div className="flex justify-center pb-4">
-          <ReportStoreButton vendorId={vendor.id} vendorName={vendor.name} />
+      {about.length > 0 && (
+        <Section title="About">
+          <div className="space-y-2 text-ui-body text-ink">
+            {about.map((line) => (
+              <p key={line} className="whitespace-pre-line">
+                {line}
+              </p>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      <section id="reviews" aria-labelledby="reviews-heading" className="scroll-mt-16 space-y-3">
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <h2 id="reviews-heading" className="text-ui-title text-ink">
+            Reviews
+          </h2>
+          <RatingBadge rating={store.rating} />
         </div>
+        {myReview.eligible && <ReviewForm vendorSlug={vendor.slug} initialRating={myReview.mine?.rating} initialComment={myReview.mine?.comment} />}
+        <ReviewList
+          reviews={reviewData.reviews}
+          total={reviewData.total}
+          vendorId={vendor.id}
+          vendorSlug={vendor.slug}
+          storeName={vendor.name}
+          canReply={canReply}
+          pageSize={REVIEW_PAGE}
+        />
+      </section>
+
+      <div className="flex justify-center">
+        <ReportStoreButton vendorId={vendor.id} vendorName={vendor.name} />
       </div>
-      <ViewCartBar onlyFor={vendor.slug} />
-    </div>
+    </DetailScreen>
   );
 }

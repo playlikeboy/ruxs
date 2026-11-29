@@ -9,6 +9,7 @@ import { Pill, type PillTone } from "@/components/app-ui/pill";
 import { submitStoreReview } from "@/features/store/actions";
 import type { MyStoreProductState, StoreReviewStatus } from "@/features/store/types";
 import { actionClass } from "@/components/app-ui/tone";
+import { inputClass } from "@/components/app-ui/field";
 import { StoreStars } from "./store-rating";
 
 const RATING_WORDS = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
@@ -22,8 +23,7 @@ const STATUS: Record<StoreReviewStatus, { label: string; tone: PillTone; text: s
 const kidsPrimaryButton = actionClass("kids", "primary");
 const kidsSecondaryButton = actionClass("kids", "secondary");
 
-const FIELD =
-  "mt-1 w-full rounded-[12px] border border-kids-ink/20 bg-white px-3.5 text-base text-kids-ink placeholder:text-kids-ink/55 focus:outline-none focus-visible:border-kids-ink focus-visible:ring-2 focus-visible:ring-kids-ink/20";
+const CARD = "rounded-ui-kids border border-kids-line bg-white p-4";
 
 /**
  * "Write a review" for a household that has a delivered order with this
@@ -68,35 +68,35 @@ export function ReviewForm({ productId, canReview, myReview }: { productId: stri
     if (myReview) {
       const s = STATUS[myReview.status];
       return (
-        <div className="rounded-[20px] border border-kids-ink/10 bg-white p-4">
+        <div className={CARD}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[15px] font-semibold">Your review</p>
+            <p className="text-ui-body font-semibold text-kids-ink">Your review</p>
             <Pill tone={s.tone}>{s.label}</Pill>
           </div>
           <p className="mt-1.5 flex items-center gap-2">
             <StoreStars value={myReview.rating} />
             <span className="sr-only">{myReview.rating} out of 5</span>
-            {myReview.title && <span className="min-w-0 truncate text-[15px] font-semibold">{myReview.title}</span>}
+            {myReview.title && <span className="min-w-0 truncate text-ui-body font-semibold">{myReview.title}</span>}
           </p>
-          {myReview.body && <p className="mt-1 whitespace-pre-line text-[15px] text-kids-ink/80">{myReview.body}</p>}
-          <p className="mt-2 text-[13px] text-kids-ink/75">{s.text}</p>
-          <button type="button" onClick={() => setOpen(true)} className={`${kidsSecondaryButton} mt-3`}>
-            <PenLine className="h-4 w-4" aria-hidden="true" /> Edit review
+          {myReview.body && <p className="mt-1 whitespace-pre-line text-ui-body text-kids-ink">{myReview.body}</p>}
+          <p className="mt-2 text-ui-caption text-kids-muted">{s.text}</p>
+          <button type="button" onClick={() => setOpen(true)} className={actionClass("kids", "secondary", "mt-3", "sm")}>
+            <PenLine className="h-5 w-5" aria-hidden="true" /> Edit review
           </button>
         </div>
       );
     }
     return (
       <button type="button" onClick={() => setOpen(true)} className={`${kidsSecondaryButton} w-full`}>
-        <PenLine className="h-4 w-4" aria-hidden="true" /> Write a review
+        <PenLine className="h-5 w-5" aria-hidden="true" /> Write a review
       </button>
     );
   }
 
   return (
-    <form onSubmit={submit} className="rounded-[20px] border border-kids-ink/10 bg-white p-4" noValidate>
+    <form onSubmit={submit} className={CARD} noValidate>
       <fieldset>
-        <legend className="text-[15px] font-semibold">Your rating</legend>
+        <legend className="text-ui-body font-semibold text-kids-ink">Your rating</legend>
         <div className="mt-1 flex items-center gap-1">
           {[1, 2, 3, 4, 5].map((n) => (
             <label
@@ -114,25 +114,25 @@ export function ReviewForm({ productId, canReview, myReview }: { productId: stri
                 }}
                 className="sr-only"
               />
-              <Star className={cn("h-7 w-7 transition-colors", n <= rating ? "fill-kids-sunny text-warn" : "text-kids-ink/30")} aria-hidden="true" />
+              <Star className={cn("h-7 w-7 transition-colors", n <= rating ? "fill-warn text-warn" : "text-kids-ink/30")} aria-hidden="true" />
               <span className="sr-only">
                 {n} {n === 1 ? "star" : "stars"}, {RATING_WORDS[n]}
               </span>
             </label>
           ))}
-          <span className="ml-1 text-[15px] font-medium text-kids-ink/75" aria-hidden="true">
+          <span className="ml-1 text-ui-body text-kids-muted" aria-hidden="true">
             {RATING_WORDS[rating]}
           </span>
         </div>
       </fieldset>
 
-      <label htmlFor={`${id}-title`} className="mt-3 block text-[15px] font-semibold">
-        Headline <span className="font-normal text-kids-ink/65">(optional)</span>
+      <label htmlFor={`${id}-title`} className="mt-4 block text-ui-body font-semibold text-kids-ink">
+        Headline <span className="font-normal text-kids-muted">(optional)</span>
       </label>
-      <input id={`${id}-title`} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} className={cn(FIELD, "h-12")} />
+      <input id={`${id}-title`} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} className={inputClass("kids", "mt-1.5")} />
 
-      <label htmlFor={`${id}-body`} className="mt-3 block text-[15px] font-semibold">
-        Your review <span className="font-normal text-kids-ink/65">(optional)</span>
+      <label htmlFor={`${id}-body`} className="mt-4 block text-ui-body font-semibold text-kids-ink">
+        Your review <span className="font-normal text-kids-muted">(optional)</span>
       </label>
       <textarea
         id={`${id}-body`}
@@ -141,16 +141,16 @@ export function ReviewForm({ productId, canReview, myReview }: { productId: stri
         maxLength={1500}
         rows={4}
         placeholder="What did your child make of it?"
-        className={cn(FIELD, "py-2.5 leading-relaxed")}
+        className={inputClass("kids", "mt-1.5")}
       />
 
       {error && (
-        <p role="alert" className="mt-2 text-[15px] font-medium text-bad">
+        <p role="alert" className="mt-2 text-ui-caption font-medium text-bad">
           {error}
         </p>
       )}
-      <p className="mt-2 text-[13px] text-kids-ink/75">Your first name is shown with the review. RUXs checks each review before it appears.</p>
-      <div className="mt-3 flex gap-2">
+      <p className="mt-2 text-ui-caption text-kids-muted">Your first name is shown with the review. RUXs checks each review before it appears.</p>
+      <div className="mt-4 flex gap-3">
         <button type="button" onClick={() => setOpen(false)} disabled={pending} className={`${kidsSecondaryButton} flex-1`}>
           Cancel
         </button>

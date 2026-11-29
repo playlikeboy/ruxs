@@ -3,9 +3,9 @@ import { formatINR } from "@/core/money";
 import { TONE, type AppTone } from "./tone";
 
 const SIZE = {
-  sm: "text-[15px]",
-  md: "text-[17px]",
-  lg: "text-[22px]",
+  sm: "text-ui-body",
+  md: "text-ui-title",
+  lg: "text-ui-heading",
 } as const;
 
 type PriceTagProps = {
@@ -28,12 +28,12 @@ export function PriceTag({ paise, mrpPaise, unit, size = "sm", tone = "daily", c
     <p className={cn("flex min-w-0 flex-wrap items-baseline gap-x-1.5", className)}>
       <span className={cn("font-bold tabular-nums", SIZE[size], t.ink)}>{formatINR(paise)}</span>
       {showMrp && (
-        <span className={cn("text-[13px] tabular-nums line-through", t.muted)}>
+        <span className={cn("text-ui-caption tabular-nums line-through", t.muted)}>
           <span className="sr-only">MRP </span>
           {formatINR(mrpPaise)}
         </span>
       )}
-      {unit && <span className={cn("text-[13px]", t.muted)}>{unit}</span>}
+      {unit && <span className={cn("text-ui-caption", t.muted)}>{unit}</span>}
     </p>
   );
 }

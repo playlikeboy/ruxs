@@ -7,10 +7,11 @@ import { CreditCard, Undo2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { cancelMyStoreOrder, requestStoreReturn, startStoreOrderPayment } from "@/features/store/actions";
 import { actionClass } from "@/components/app-ui/tone";
-
-const kidsPrimaryButton = actionClass("kids", "primary");
-const kidsSecondaryButton = actionClass("kids", "secondary");
+import { inputClass } from "@/components/app-ui/field";
 import { useStoreRazorpay } from "./use-store-razorpay";
+
+/* Store orders live under Account, so their controls use the daily tone. */
+const secondaryButton = actionClass("daily", "secondary");
 
 /** Opens Razorpay again for an unpaid online order that is still on hold. */
 export function PayStoreOrderButton({ orderId }: { orderId: string }) {
@@ -37,9 +38,9 @@ export function PayStoreOrderButton({ orderId }: { orderId: string }) {
           router.refresh();
         })
       }
-      className={`${kidsPrimaryButton} w-full disabled:opacity-60`}
+      className={actionClass("daily", "primary", "w-full")}
     >
-      <CreditCard className="h-4 w-4" aria-hidden="true" />
+      <CreditCard className="h-5 w-5" aria-hidden="true" />
       {busy || pending ? "Opening payment…" : "Pay now"}
     </button>
   );
@@ -82,13 +83,13 @@ export function CancelStoreOrderButton({ orderId, paid }: { orderId: string; pai
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`${kidsSecondaryButton} w-full text-bad hover:border-bad/40`}>
-        <XCircle className="h-4 w-4" aria-hidden="true" /> Cancel order
+      <button type="button" onClick={() => setOpen(true)} className={actionClass("daily", "danger", "w-full")}>
+        <XCircle className="h-5 w-5" aria-hidden="true" /> Cancel order
       </button>
       {open &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-kids-ink/40"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40"
             onClick={(e) => {
               if (e.target === e.currentTarget && !pending) setOpen(false);
             }}
@@ -98,18 +99,18 @@ export function CancelStoreOrderButton({ orderId, paid }: { orderId: string; pai
               aria-modal="true"
               aria-labelledby={`${id}-title`}
               aria-describedby={`${id}-text`}
-              className="w-full max-w-md rounded-t-3xl bg-white p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-kids-ink"
+              className="w-full max-w-md rounded-t-ui-sheet bg-surface p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-ink shadow-ui-float"
             >
-              <h2 id={`${id}-title`} className="font-kids text-[17px] font-semibold">
+              <h2 id={`${id}-title`} className="text-ui-title">
                 Cancel this order?
               </h2>
-              <p id={`${id}-text`} className="mt-1.5 text-[15px] text-kids-ink/75">
+              <p id={`${id}-text`} className="mt-1.5 text-ui-body text-muted">
                 {paid
                   ? "The items go back on the shelf and your payment is marked for refund."
                   : "The items go back on the shelf. You can order again any time."}
               </p>
               <div className="mt-5 grid grid-cols-2 gap-3">
-                <button ref={keepRef} type="button" onClick={() => setOpen(false)} disabled={pending} className={kidsSecondaryButton}>
+                <button ref={keepRef} type="button" onClick={() => setOpen(false)} disabled={pending} className={secondaryButton}>
                   Keep order
                 </button>
                 <button
@@ -117,7 +118,7 @@ export function CancelStoreOrderButton({ orderId, paid }: { orderId: string; pai
                   onClick={cancel}
                   disabled={pending}
                   aria-busy={pending}
-                  className="inline-flex min-h-12 items-center justify-center rounded-full bg-bad px-5 text-[15px] font-semibold text-white transition hover:bg-bad/90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bad"
+                  className={actionClass("daily", "primary", "bg-bad hover:bg-bad/90")}
                 >
                   {pending ? "Cancelling…" : "Cancel order"}
                 </button>
@@ -165,15 +166,15 @@ export function RequestReturnForm({ orderId }: { orderId: string }) {
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className={`${kidsSecondaryButton} w-full`}>
-        <Undo2 className="h-4 w-4" aria-hidden="true" /> Request a return
+      <button type="button" onClick={() => setOpen(true)} className={actionClass("daily", "secondary", "w-full")}>
+        <Undo2 className="h-5 w-5" aria-hidden="true" /> Request a return
       </button>
     );
   }
 
   return (
     <form onSubmit={submit} noValidate>
-      <label htmlFor={`${id}-reason`} className="text-[15px] font-semibold">
+      <label htmlFor={`${id}-reason`} className="block text-ui-body font-semibold text-ink">
         Why are you returning this order?
       </label>
       <textarea
@@ -187,22 +188,22 @@ export function RequestReturnForm({ orderId }: { orderId: string }) {
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : `${id}-hint`}
         placeholder="Damaged, wrong item, parts missing…"
-        className="mt-1 w-full rounded-[12px] border border-kids-ink/20 bg-white px-3.5 py-2.5 text-base leading-relaxed text-kids-ink placeholder:text-kids-ink/55 focus:outline-none focus-visible:border-kids-ink focus-visible:ring-2 focus-visible:ring-kids-ink/20"
+        className={inputClass("daily", "mt-1.5")}
       />
       {error ? (
-        <p id={`${id}-error`} role="alert" className="mt-1 text-sm font-medium text-bad">
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-ui-caption font-medium text-bad">
           {error}
         </p>
       ) : (
-        <p id={`${id}-hint`} className="mt-1 text-[13px] text-kids-ink/75">
+        <p id={`${id}-hint`} className="mt-1.5 text-ui-caption text-muted">
           The return covers the whole order. RUXs reviews it and replies here.
         </p>
       )}
-      <div className="mt-3 flex gap-2">
-        <button type="button" onClick={() => setOpen(false)} disabled={pending} className={`${kidsSecondaryButton} flex-1`}>
+      <div className="mt-4 flex gap-3">
+        <button type="button" onClick={() => setOpen(false)} disabled={pending} className={actionClass("daily", "secondary", "flex-1")}>
           Not now
         </button>
-        <button type="submit" disabled={pending} aria-busy={pending} className={`${kidsPrimaryButton} flex-1 disabled:opacity-60`}>
+        <button type="submit" disabled={pending} aria-busy={pending} className={actionClass("daily", "primary", "flex-1")}>
           {pending ? "Sending…" : "Send request"}
         </button>
       </div>

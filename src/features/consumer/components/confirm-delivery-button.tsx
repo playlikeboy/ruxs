@@ -3,10 +3,11 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CheckCircle2, Clock, Loader2, PackageCheck } from "lucide-react";
+import { CheckCircle2, PackageCheck } from "lucide-react";
 import { confirmMyOrderDelivered } from "@/features/consumer/actions";
 import type { ShopOrderStatus } from "@/core/shop";
-import { actionClass } from "@/components/app-ui/tone";
+import { AppButton } from "@/components/app-ui/button";
+import { Notice } from "@/components/app-ui/notice";
 
 export function ConfirmDeliveryButton({
   orderId,
@@ -48,39 +49,30 @@ export function ConfirmDeliveryButton({
 
   if (isConsumerConfirmed && !isVendorConfirmed) {
     return (
-      <p role="status" className="flex items-start gap-2 text-[15px] text-muted">
-        <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        You confirmed you got it. Waiting for the store to confirm.
-      </p>
+      <Notice kind="info" title="Waiting for the store">
+        You confirmed you got it. The store confirms next.
+      </Notice>
     );
   }
-
-  const icon = pending ? (
-    <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-  ) : (
-    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-  );
 
   if (isVendorConfirmed && !isConsumerConfirmed) {
     return (
       <div className="space-y-3">
-        <p className="flex items-start gap-2 text-[15px] text-ink">
-          <PackageCheck className="mt-0.5 h-4 w-4 shrink-0 text-good" aria-hidden="true" />
+        <p className="flex items-start gap-2 text-ui-body text-ink">
+          <PackageCheck className="mt-0.5 h-5 w-5 shrink-0 text-good" aria-hidden="true" />
           The store marked this order as delivered.
         </p>
-        <button type="button" disabled={pending} aria-busy={pending} onClick={handleConfirm} className={actionClass("daily", "primary", "w-full")}>
-          {icon}
+        <AppButton block icon={CheckCircle2} pending={pending} onClick={handleConfirm}>
           {pending ? "Confirming…" : "I received my order"}
-        </button>
+        </AppButton>
       </div>
     );
   }
 
   // Active delivery (accepted or out for delivery): the household can confirm it arrived.
   return (
-    <button type="button" disabled={pending} aria-busy={pending} onClick={handleConfirm} className={actionClass("daily", "secondary", "w-full")}>
-      {icon}
+    <AppButton variant="secondary" block icon={CheckCircle2} pending={pending} onClick={handleConfirm}>
       {pending ? "Confirming…" : "Mark as received"}
-    </button>
+    </AppButton>
   );
 }

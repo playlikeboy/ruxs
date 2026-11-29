@@ -5,8 +5,18 @@
  */
 import { and, eq } from "drizzle-orm";
 import { scriptDb, scriptPool } from "./script-client";
-import { availabilityRules, categories, products, services, vendors } from "./schema";
-import { vendorTypeForCategory } from "../core/vendor-types";
+import {
+  availabilityRules,
+  categories,
+  kidsProviderProfiles,
+  kidsServices,
+  kidsWorkshops,
+  kidsWorkshopSessions,
+  products,
+  services,
+  vendors,
+} from "./schema";
+import { isKidsVendorType, vendorTypeForCategory } from "../core/vendor-types";
 import { provisionTypeProfile, writeTypeProfile } from "../features/vendor-types/tables";
 
 type Item = {
@@ -20,6 +30,8 @@ type Item = {
   cutoffAt?: string;
   allowSubscription?: boolean;
   durationMinutes?: number;
+  /** Kids class items: written to kids_services (the `services` table rejects kids vendors). */
+  kids?: { category: string; minAge: number; maxAge: number; classes?: string[]; modes?: string[]; materialFeePaise?: number };
 };
 
 const STORES: {
@@ -448,9 +460,9 @@ const RANCHI_PROVIDERS: DemoVendor[] = [
     serviceModes: ["studio", "home", "online"],
     hours: [{ days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], start: "10:00", end: "19:00" }],
     items: [
-      { kind: "kids", name: "Junior LEGO Robotics & Mechanisms (Trial Class - 60 min)", section: "STEM Trials", pricePaise: 29900, description: "Build working motor-powered gears, levers and robotic arms. 1:1 or small batch.", isVeg: null, durationMinutes: 60 },
-      { kind: "kids", name: "Scratch Game Design & Logic Coding (Batch of 4)", section: "Coding", pricePaise: 69900, description: "Create interactive arcade games, character animations, and logic algorithms.", isVeg: null, durationMinutes: 75 },
-      { kind: "kids", name: "Electronics & Smart Sensors DIY Camp (Weekend)", section: "Workshops", pricePaise: 120000, description: "Hands-on breadboards, LEDs, ultrasonic sensors, and mini smart alarms.", isVeg: null, durationMinutes: 120 },
+      { kind: "kids", name: "Junior LEGO Robotics & Mechanisms (Trial Class - 60 min)", section: "STEM Trials", pricePaise: 29900, description: "Build working motor-powered gears, levers and robotic arms. 1:1 or small batch.", isVeg: null, durationMinutes: 60, kids: { category: "stem", minAge: 6, maxAge: 11, classes: ["Class 1", "Class 2", "Class 3", "Class 4", "Class 5"], modes: ["studio", "home"] } },
+      { kind: "kids", name: "Scratch Game Design & Logic Coding (Batch of 4)", section: "Coding", pricePaise: 69900, description: "Create interactive arcade games, character animations, and logic algorithms.", isVeg: null, durationMinutes: 75, kids: { category: "stem", minAge: 8, maxAge: 14, classes: ["Class 3", "Class 4", "Class 5", "Class 6", "Class 7", "Class 8"], modes: ["studio", "online"] } },
+      { kind: "kids", name: "Electronics & Smart Sensors DIY Camp (Weekend)", section: "Workshops", pricePaise: 120000, description: "Hands-on breadboards, LEDs, ultrasonic sensors, and mini smart alarms.", isVeg: null, durationMinutes: 120, kids: { category: "stem", minAge: 9, maxAge: 14, classes: ["Class 4", "Class 5", "Class 6", "Class 7", "Class 8"], modes: ["studio"], materialFeePaise: 25000 } },
     ],
   },
   {
@@ -475,8 +487,8 @@ const RANCHI_PROVIDERS: DemoVendor[] = [
     serviceModes: ["studio", "home", "online"],
     hours: [{ days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], start: "09:00", end: "20:00" }],
     items: [
-      { kind: "kids", name: "1:1 Chess Evaluation & Tactics Diagnostic (45 min)", section: "Trials", pricePaise: 35000, description: "Personal skill evaluation by a rated coach with custom training roadmap.", isVeg: null, durationMinutes: 45 },
-      { kind: "kids", name: "Weekend Chess Tactics & Puzzle Blitz (Ages 6–14)", section: "Bootcamp", pricePaise: 50000, description: "Checkmate patterns, fork/pin combinations, and rapid tactical calculations.", isVeg: null, durationMinutes: 90 },
+      { kind: "kids", name: "1:1 Chess Evaluation & Tactics Diagnostic (45 min)", section: "Trials", pricePaise: 35000, description: "Personal skill evaluation by a rated coach with custom training roadmap.", isVeg: null, durationMinutes: 45, kids: { category: "life-skills", minAge: 5, maxAge: 16, classes: ["UKG", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5"], modes: ["studio", "home", "online"] } },
+      { kind: "kids", name: "Weekend Chess Tactics & Puzzle Blitz (Ages 6–14)", section: "Bootcamp", pricePaise: 50000, description: "Checkmate patterns, fork/pin combinations, and rapid tactical calculations.", isVeg: null, durationMinutes: 90, kids: { category: "life-skills", minAge: 6, maxAge: 14, classes: ["Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6"], modes: ["studio", "online"] } },
     ],
   },
   {
@@ -502,9 +514,9 @@ const RANCHI_PROVIDERS: DemoVendor[] = [
     serviceModes: ["studio", "home"],
     hours: [{ days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], start: "10:00", end: "18:00" }],
     items: [
-      { kind: "kids", name: "Pottery Wheel & Terracotta Clay Workshop (60 min)", section: "Pottery", pricePaise: 49900, description: "Shape real clay pots, bowls and figures on kid-safe electric pottery wheels.", isVeg: null, durationMinutes: 60 },
-      { kind: "kids", name: "Watercolour & Acrylic Canvas Painting (Ages 4–10)", section: "Painting", pricePaise: 39900, description: "Brush strokes, colour blending and take-home framed canvas painting.", isVeg: null, durationMinutes: 60 },
-      { kind: "kids", name: "Sensory Finger Painting & Dough Fun (Ages 3–5)", section: "Toddlers", pricePaise: 35000, description: "Safe edible food-grade finger paints and organic dough sculpting.", isVeg: null, durationMinutes: 45 },
+      { kind: "kids", name: "Pottery Wheel & Terracotta Clay Workshop (60 min)", section: "Pottery", pricePaise: 49900, description: "Shape real clay pots, bowls and figures on kid-safe electric pottery wheels.", isVeg: null, durationMinutes: 60, kids: { category: "art-craft", minAge: 5, maxAge: 12, classes: ["UKG", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5"], modes: ["studio"], materialFeePaise: 10000 } },
+      { kind: "kids", name: "Watercolour & Acrylic Canvas Painting (Ages 4–10)", section: "Painting", pricePaise: 39900, description: "Brush strokes, colour blending and take-home framed canvas painting.", isVeg: null, durationMinutes: 60, kids: { category: "art-craft", minAge: 4, maxAge: 10, classes: ["LKG", "UKG", "Class 1", "Class 2", "Class 3", "Class 4"], modes: ["studio", "home"] } },
+      { kind: "kids", name: "Sensory Finger Painting & Dough Fun (Ages 3–5)", section: "Toddlers", pricePaise: 35000, description: "Safe edible food-grade finger paints and organic dough sculpting.", isVeg: null, durationMinutes: 45, kids: { category: "art-craft", minAge: 3, maxAge: 5, classes: ["Nursery", "LKG", "UKG"], modes: ["studio", "home"] } },
     ],
   },
   {
@@ -548,6 +560,175 @@ async function upsertServices(vendorId: string, items: Item[], modes: string[]) 
   }
 }
 
+const slugify = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/** Kids class providers: items go to kids_services (migrations 0013/0022 reject kids vendors in `services`). */
+async function upsertKidsServices(vendorId: string, items: Item[], modes: string[]) {
+  for (const item of items) {
+    const k = item.kids;
+    if (!k) throw new Error(`Kids item without kids metadata: ${item.name}`);
+    const slug = slugify(item.name);
+    const values = {
+      vendorId,
+      categoryId: k.category,
+      title: item.name,
+      slug,
+      description: item.description,
+      minAge: k.minAge,
+      maxAge: k.maxAge,
+      suitableClasses: k.classes ?? [],
+      durationMinutes: item.durationMinutes ?? 60,
+      deliveryModes: k.modes ?? modes,
+      pricePaise: item.pricePaise,
+      materialFeePolicy: k.materialFeePaise ? "extra" : "included",
+      materialFeePaise: k.materialFeePaise ?? 0,
+      isActive: true,
+    };
+    await scriptDb
+      .insert(kidsServices)
+      .values(values)
+      .onConflictDoUpdate({
+        target: [kidsServices.vendorId, kidsServices.slug],
+        set: { ...values, updatedAt: new Date() },
+      });
+  }
+}
+
+type DemoWorkshop = {
+  vendorSlug: string;
+  category: string;
+  title: string;
+  description: string;
+  minAge: number;
+  maxAge: number;
+  classes: string[];
+  /** Days from today of each session; dates stay in the future on every re-run. */
+  sessionDays: number[];
+  startTime: string;
+  endTime: string;
+  venue: string;
+  address: string;
+  capacity: number;
+  pricePaise: number;
+  materials: string;
+};
+
+const KIDS_WORKSHOPS: DemoWorkshop[] = [
+  {
+    vendorSlug: "robosparks-kids-stem-ranchi",
+    category: "stem",
+    title: "Weekend Mars Rover Robotics Bootcamp",
+    description: "Two mornings building an obstacle-avoiding rover with motors and an ultrasonic sensor. Kids take the rover home.",
+    minAge: 7,
+    maxAge: 12,
+    classes: ["Class 2", "Class 3", "Class 4", "Class 5", "Class 6"],
+    sessionDays: [6, 7],
+    startTime: "10:30",
+    endTime: "12:30",
+    venue: "RoboSparks Lab, Morabadi",
+    address: "2nd Floor, Green View Tower, Morabadi, Ranchi",
+    capacity: 8,
+    pricePaise: 120000,
+    materials: "Rover kit, motor chassis and battery pack included.",
+  },
+  {
+    vendorSlug: "little-picassos-art-ranchi",
+    category: "art-craft",
+    title: "Sunday Terracotta Pottery Morning",
+    description: "Shape and paint clay tea-light holders and small bowls on kid-safe wheels.",
+    minAge: 4,
+    maxAge: 11,
+    classes: ["LKG", "UKG", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5"],
+    sessionDays: [7],
+    startTime: "10:00",
+    endTime: "11:30",
+    venue: "Little Picassos Studio, Kanke Road",
+    address: "Plot 14, Near Rock Garden, Kanke Road, Ranchi",
+    capacity: 6,
+    pricePaise: 49900,
+    materials: "Clay, paints and aprons provided.",
+  },
+  {
+    vendorSlug: "mindcraft-kids-chess-ranchi",
+    category: "life-skills",
+    title: "Winter Chess Camp (3 days)",
+    description: "Openings, tactics and a friendly mini-tournament with certificates on the last day.",
+    minAge: 6,
+    maxAge: 14,
+    classes: ["Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Class 7"],
+    sessionDays: [14, 15, 16],
+    startTime: "16:00",
+    endTime: "17:30",
+    venue: "MindCraft Academy, Ashok Nagar",
+    address: "Road 4, Ashok Nagar, Ranchi",
+    capacity: 12,
+    pricePaise: 149900,
+    materials: "Chess set and puzzle book included.",
+  },
+];
+
+/** IST calendar date `days` from today, YYYY-MM-DD. */
+function istDate(days: number) {
+  const ms = Date.now() + 5.5 * 3600_000 + days * 86_400_000;
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+async function upsertKidsWorkshops() {
+  for (const w of KIDS_WORKSHOPS) {
+    const [vendor] = await scriptDb.select({ id: vendors.id }).from(vendors).where(eq(vendors.slug, w.vendorSlug)).limit(1);
+    if (!vendor) continue;
+    const slug = slugify(w.title);
+    const dates = w.sessionDays.map(istDate);
+    const startDate = dates[0]!;
+    const endDate = dates[dates.length - 1]!;
+    const [existing] = await scriptDb
+      .select({ id: kidsWorkshops.id, startDate: kidsWorkshops.startDate })
+      .from(kidsWorkshops)
+      .where(and(eq(kidsWorkshops.vendorId, vendor.id), eq(kidsWorkshops.slug, slug)))
+      .limit(1);
+    // Keep a fresh workshop as is; move a past one forward so the demo always has upcoming camps.
+    if (existing && existing.startDate > istDate(0)) continue;
+    const values = {
+      vendorId: vendor.id,
+      categoryId: w.category,
+      title: w.title,
+      slug,
+      description: w.description,
+      eligibleAges: `Ages ${w.minAge}–${w.maxAge}`,
+      minAge: w.minAge,
+      maxAge: w.maxAge,
+      eligibleClasses: w.classes,
+      startDate,
+      endDate,
+      enrollmentDeadline: new Date(`${istDate(w.sessionDays[0]! - 1)}T18:00:00+05:30`),
+      venueOrMode: w.venue,
+      address: w.address,
+      capacity: w.capacity,
+      pricePaise: w.pricePaise,
+      materialsDescription: w.materials,
+      publicationState: "published",
+    };
+    await scriptDb.transaction(async (tx) => {
+      let id = existing?.id;
+      if (id) {
+        await tx.update(kidsWorkshops).set({ ...values, updatedAt: new Date() }).where(eq(kidsWorkshops.id, id));
+        await tx.delete(kidsWorkshopSessions).where(eq(kidsWorkshopSessions.workshopId, id));
+      } else {
+        const [inserted] = await tx.insert(kidsWorkshops).values(values).returning({ id: kidsWorkshops.id });
+        id = inserted!.id;
+      }
+      await tx.insert(kidsWorkshopSessions).values(
+        dates.map((sessionDate, i) => ({ workshopId: id!, sessionDate, startTime: w.startTime, endTime: w.endTime, sessionOrder: i + 1 }))
+      );
+    });
+    console.log("✓ workshop", slug);
+  }
+}
+
 async function ensureVendor(v: DemoVendor) {
   const { items, hours, profile, ...fields } = v;
   const provider = !!hours;
@@ -561,7 +742,27 @@ async function ensureVendor(v: DemoVendor) {
       .returning({ id: vendors.id });
   }
   await provisionTypeProfile(scriptDb, row!.id, vendorType);
-  if (provider) {
+  if (provider && isKidsVendorType(vendorType)) {
+    await upsertKidsServices(row!.id, items, v.serviceModes ?? ["studio"]);
+    // Households only see kids providers with an approved, safety-passed review (vettedProvider()).
+    const review = {
+      headline: profile?.headline ?? null,
+      qualifications: profile?.qualifications ?? null,
+      experienceYears: profile?.experienceYears ?? 0,
+      specialties: profile?.specialities ?? [],
+      languages: profile?.languages ?? [],
+      ageGroupsServed: [...new Set(items.flatMap((i) => (i.kids ? [`Ages ${i.kids.minAge}–${i.kids.maxAge}`] : [])))],
+      verificationStatus: "approved",
+      safetyReviewStatus: "passed",
+      verifiedAt: new Date(),
+      safetyNotes: "Demo provider: ID and premises checked.",
+      updatedAt: new Date(),
+    };
+    await scriptDb
+      .insert(kidsProviderProfiles)
+      .values({ vendorId: row!.id, ...review })
+      .onConflictDoUpdate({ target: kidsProviderProfiles.vendorId, set: review });
+  } else if (provider) {
     await upsertServices(row!.id, items, v.serviceModes ?? ["home"]);
     if (profile) {
       // Each booking type keeps its profile in its own table (fitness_trainers, physio_clinics, mehndi_artists).
@@ -699,6 +900,7 @@ async function main() {
 
   for (const v of RANCHI) await ensureVendor(v);
   for (const v of RANCHI_PROVIDERS) await ensureVendor(v);
+  await upsertKidsWorkshops();
 }
 
 main()

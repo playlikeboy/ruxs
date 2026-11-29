@@ -1,21 +1,26 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Check, ChevronDown, Star } from "lucide-react";
-import { PriceBreakupList } from "@/features/consumer/components/price-breakup";
+import { CalendarDays, Clock, CreditCard, Hash, LifeBuoy, MapPin, RotateCcw, Star } from "lucide-react";
 import { storedBreakup } from "@/core/pricing";
 import { formatINR } from "@/core/money";
 import { isOpenStatus, type ShopOrderStatus } from "@/core/shop";
 import { SLOT_LABEL } from "@/config/service-kinds";
 import { dayLabelIST } from "@/core/time";
 import { getMyOrder } from "@/features/consumer/queries";
-import { StatusPill } from "@/features/consumer/components/status-pill";
+import { OrderStatusPill } from "@/features/consumer/components/status-pill";
 import { CancelOrderButton } from "@/features/consumer/components/cancel-order-button";
 import { ConfirmDeliveryButton } from "@/features/consumer/components/confirm-delivery-button";
 import { PayOrderButton } from "@/features/payments/components/pay-buttons";
 import { RaiseDisputeButton } from "@/features/support/components/report-button";
 import { getMyReviewState } from "@/features/reviews/queries";
 import { ScreenHeader } from "@/components/app-ui/screen-header";
-import { actionClass } from "@/components/app-ui/tone";
+import { ActivityScreen } from "@/components/app-ui/screen";
+import { Section } from "@/components/app-ui/section";
+import { StatusSteps } from "@/components/app-ui/status-steps";
+import { Notice } from "@/components/app-ui/notice";
+import { FactList, SummaryList } from "@/components/app-ui/fact-list";
+import { ListGroup, ListRow } from "@/components/app-ui/list-row";
+import { ActionSummary, StickyActionBar } from "@/components/app-ui/sticky-action-bar";
+import { AppButtonLink } from "@/components/app-ui/button";
 
 export const metadata = { title: "Order" };
 
@@ -26,7 +31,12 @@ const STEPS: { status: ShopOrderStatus; label: string }[] = [
   { status: "delivered", label: "Delivered" },
 ];
 
-const card = "rounded-card border border-line bg-surface";
+const timeFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const at = (d: Date | null | undefined) => (d ? timeFmt.format(d) : undefined);
+
+/** A row-shaped trigger for the report sheet, so it sits in the Help ListGroup like a ListRow. */
+const REPORT_ROW =
+  "flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left text-ui-body font-semibold text-ink transition-colors duration-150 hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&>svg]:box-content [&>svg]:h-5 [&>svg]:w-5 [&>svg]:shrink-0 [&>svg]:rounded-ui-control [&>svg]:bg-sunken [&>svg]:p-2.5 [&>svg]:text-brand-deep";
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -35,10 +45,20 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const { order, items, vendorName, vendorSlug } = data;
   const status = order.status as ShopOrderStatus;
   const stepIndex = STEPS.findIndex((s) => s.status === status);
-  const closedBad = status === "cancelled" || status === "rejected";
+  const stopped = status === "cancelled" || status === "rejected";
+  const awaitingPayment = status === "awaiting_payment";
   // Only a delivered order offers the review link, so skip the lookup otherwise.
   const myReview = status === "delivered" ? await getMyReviewState(order.vendorId) : null;
+  const slot = SLOT_LABEL[order.slot] ?? order.slot;
 
+  const steps = STEPS.map((s) => ({
+    label: s.label,
+    when: s.status === "placed" ? at(order.createdAt) : s.status === "accepted" ? at(order.acceptedAt) : s.status === "delivered" ? at(order.deliveredAt) : undefined,
+  }));
+  // "delivered" is the last step and means every step is done.
+  const current = status === "delivered" ? STEPS.length : stopped ? (order.acceptedAt ? 2 : 1) : Math.max(stepIndex, 0);
+
+  const paysWith = order.paymentMode === "online" ? "Online" : order.paymentMode === "cod" ? "On delivery" : "Monthly bill";
   const paymentLine =
     order.paymentMode === "online"
       ? order.paymentStatus === "paid"
@@ -50,110 +70,112 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             : "Waiting for online payment."
       : order.paymentMode === "cod"
         ? "Pay on delivery by cash or UPI."
-        : "Added to your monthly bill from " + vendorName + ".";
+        : `Added to your monthly bill from ${vendorName}.`;
+
+  const bill = storedBreakup(order);
+  const billLines = [
+    { label: "Item total", paise: bill.itemsPaise },
+    ...(bill.discountPaise > 0 ? [{ label: "Store discount", paise: -bill.discountPaise }] : []),
+    ...(bill.gstPaise > 0 && !order.gstIncluded ? [{ label: "GST", paise: bill.gstPaise }] : []),
+    { label: "Delivery", paise: bill.deliveryFeePaise, freeLabel: "Free" },
+  ];
+  const gstNote = bill.gstPaise > 0 && order.gstIncluded ? ` Prices include GST of ${formatINR(bill.gstPaise)}.` : "";
 
   return (
-    <div className="pb-10">
-      <ScreenHeader title={vendorName} back="/app/orders" backLabel="Back to Orders" />
-      <div className="space-y-4 px-4 pt-4">
-        <section aria-labelledby="order-status" className={card + " p-4"}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 id="order-status" className="text-[17px] font-semibold leading-tight text-ink">Order status</h2>
-              <p className="mt-0.5 truncate text-[13px] tabular-nums text-muted">
-                {order.number} · {dayLabelIST(order.deliverOn)} · {SLOT_LABEL[order.slot] ?? order.slot}
-              </p>
+    <ActivityScreen
+      header={<ScreenHeader title={vendorName} subtitle={order.number} back="/app/orders" backLabel="Back to Orders" />}
+      footer={
+        awaitingPayment ? (
+          <StickyActionBar>
+            <ActionSummary caption="To pay" value={formatINR(order.totalPaise)} />
+            <div className="shrink-0">
+              <PayOrderButton orderId={order.id} totalPaise={order.totalPaise} block={false} />
             </div>
-            <StatusPill status={status} />
+          </StickyActionBar>
+        ) : undefined
+      }
+    >
+      <Section title="Status">
+        {awaitingPayment ? (
+          <Notice kind="warn" title="Waiting for payment">
+            The store starts on your order once it is paid.
+          </Notice>
+        ) : (
+          <div className="space-y-4 rounded-ui-card border border-line bg-surface p-4">
+            <OrderStatusPill status={status} />
+            <StatusSteps
+              steps={steps}
+              current={current}
+              stopped={stopped ? (order.cancelReason ?? (status === "rejected" ? "The store couldn't take this order" : "This order was cancelled")) : undefined}
+            />
           </div>
-          {closedBad ? (
-            <p className="mt-3 text-[15px] text-muted">{order.cancelReason ?? (status === "rejected" ? "The store couldn't take this order." : "This order was cancelled.")}</p>
-          ) : (
-            <ol className="mt-4">
-              {STEPS.map((step, i) => {
-                const done = i <= stepIndex;
-                return (
-                  <li key={step.status} className="flex gap-3" aria-current={i === stepIndex ? "step" : undefined}>
-                    <div className="flex flex-col items-center">
-                      <span className={"flex h-6 w-6 items-center justify-center rounded-full " + (done ? "bg-good text-white" : "border-2 border-line bg-surface")}>
-                        {done && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />}
-                      </span>
-                      {i < STEPS.length - 1 && <span aria-hidden="true" className={"h-6 w-0.5 " + (i < stepIndex ? "bg-good" : "bg-line")} />}
-                    </div>
-                    <p className={"pt-0.5 text-[15px] " + (done ? "font-semibold text-ink" : "text-muted")}>
-                      {step.label}
-                      <span className="sr-only">{done ? " (done)" : " (not yet)"}</span>
-                    </p>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </section>
+        )}
+      </Section>
 
-        <section aria-labelledby="order-items" className={card + " p-4"}>
-          <h2 id="order-items" className="text-[17px] font-semibold text-ink">Items</h2>
-          <ul className="mt-3 space-y-2 text-[15px]">
-            {items.map((i) => (
-              <li key={i.id} className="flex justify-between gap-3">
-                <span className="min-w-0 text-ink">{i.qty} × {i.name}</span>
-                <span className="shrink-0 tabular-nums text-ink">{formatINR(i.lineTotalPaise)}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4 border-t border-line pt-3">
-            <PriceBreakupList breakup={storedBreakup(order)} gstBps={0} gstIncluded={order.gstIncluded} totalLabel="Total" />
+      <FactList
+        items={[
+          { icon: CalendarDays, label: "Delivery", value: dayLabelIST(order.deliverOn) },
+          { icon: Clock, label: "Slot", value: slot },
+          { icon: CreditCard, label: "Pays", value: paysWith },
+          { icon: Hash, label: "Order", value: <span className="tabular-nums">{order.number}</span> },
+        ]}
+      />
+
+      <Section title="Items">
+        <ListGroup label="Items">
+          {items.map((i) => (
+            <ListRow
+              key={i.id}
+              title={i.name}
+              sub={`${i.qty} × ${formatINR(i.unitPricePaise)}`}
+              trailing={<span className="text-ui-body font-semibold tabular-nums text-ink">{formatINR(i.lineTotalPaise)}</span>}
+            />
+          ))}
+        </ListGroup>
+        <SummaryList lines={billLines} totalPaise={bill.totalPaise} note={paymentLine + gstNote} />
+      </Section>
+
+      <Section title="Delivering to">
+        <div className="flex gap-3 rounded-ui-card border border-line bg-surface p-4">
+          <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-brand-deep" aria-hidden="true" />
+          <div className="min-w-0 space-y-1">
+            <p className="text-ui-body text-ink [overflow-wrap:anywhere]">{order.address}</p>
+            {order.notes && <p className="text-ui-caption text-muted [overflow-wrap:anywhere]">Note: {order.notes}</p>}
           </div>
-          <p className="mt-3 text-[13px] text-muted">{paymentLine}</p>
-        </section>
-
-        <details className={card + " group overflow-hidden"}>
-          <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-[15px] font-semibold text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
-            <span className="min-w-0 flex-1 truncate">Delivering to</span>
-            <ChevronDown className="h-5 w-5 shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
-          </summary>
-          <div className="space-y-2 px-4 pb-4 text-[15px] leading-relaxed text-ink">
-            <p>{order.address}</p>
-            {order.notes && <p className="text-muted">Note: {order.notes}</p>}
-          </div>
-        </details>
-
-        <div className="space-y-3 pt-2">
-          {status === "awaiting_payment" && <PayOrderButton orderId={order.id} totalPaise={order.totalPaise} />}
-          <ConfirmDeliveryButton
-            orderId={order.id}
-            status={status}
-            vendorDeliveredAt={order.vendorDeliveredAt}
-            consumerDeliveredAt={order.consumerDeliveredAt}
-          />
-          {!isOpenStatus(status) && (
-            <Link href={`/app/store/${vendorSlug}`} className={actionClass("daily", "secondary", "w-full")}>
-              Order again
-            </Link>
-          )}
-          {(status === "placed" || status === "awaiting_payment") && <CancelOrderButton orderId={order.id} />}
         </div>
+      </Section>
 
-        <div className="flex flex-wrap items-center justify-center gap-x-5">
-          {myReview && (
-            <Link
-              href={`/app/store/${vendorSlug}#reviews`}
-              className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              <Star className="h-4 w-4" aria-hidden="true" />
-              {myReview.mine ? `You rated ${myReview.mine.rating}/5` : `Rate ${vendorName}`}
-            </Link>
-          )}
-          <RaiseDisputeButton
-            orderId={order.id}
-            vendorId={order.vendorId}
-            vendorName={vendorName}
-            label="Report a problem"
-            variant="compact"
-            className="inline-flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-muted transition-colors hover:text-bad"
-          />
-        </div>
+      <div className="space-y-3 empty:hidden">
+        <ConfirmDeliveryButton
+          orderId={order.id}
+          status={status}
+          vendorDeliveredAt={order.vendorDeliveredAt}
+          consumerDeliveredAt={order.consumerDeliveredAt}
+        />
+        {!isOpenStatus(status) && !awaitingPayment && (
+          <AppButtonLink variant="secondary" block icon={RotateCcw} href={`/app/store/${vendorSlug}`}>
+            Order again
+          </AppButtonLink>
+        )}
+        {(status === "placed" || awaitingPayment) && <CancelOrderButton orderId={order.id} />}
       </div>
-    </div>
+
+      <Section title="Help">
+        <ListGroup label="Help with this order">
+          {myReview && (
+            <ListRow
+              href={`/app/store/${vendorSlug}#reviews`}
+              icon={Star}
+              title={myReview.mine ? `You rated ${myReview.mine.rating} of 5` : `Rate ${vendorName}`}
+              sub={myReview.mine ? "Change your review" : "Help other families choose"}
+            />
+          )}
+          <li>
+            <RaiseDisputeButton orderId={order.id} vendorId={order.vendorId} vendorName={vendorName} label="Report a problem" variant="compact" className={REPORT_ROW} />
+          </li>
+          <ListRow href="/app/tickets" icon={LifeBuoy} title="Help and support" sub="Your tickets and replies" />
+        </ListGroup>
+      </Section>
+    </ActivityScreen>
   );
 }
