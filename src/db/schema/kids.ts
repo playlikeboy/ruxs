@@ -142,6 +142,7 @@ export const kidsServiceBookings = pgTable(
     check("kids_bookings_mode_check", sql`${t.deliveryMode} in ('home', 'studio', 'online')`),
     check("kids_bookings_status_check", sql`${t.bookingStatus} in ('held', 'confirmed', 'completed', 'cancelled')`),
     check("kids_bookings_payment_status_check", sql`${t.paymentStatus} in ('unpaid', 'paid', 'refund_due', 'refunded', 'pass_redeemed')`),
+    check("kids_bookings_price_check", sql`${t.priceSnapshotPaise} >= 0 and ${t.materialFeeSnapshotPaise} >= 0`), // 0026
   ]
 );
 
@@ -247,6 +248,7 @@ export const kidsWorkshopEnrollments = pgTable(
       .where(sql`${t.status} in ('pending', 'confirmed')`),
     check("kids_enrollments_status_check", sql`${t.status} in ('pending', 'confirmed', 'cancelled', 'waitlisted')`),
     check("kids_enrollments_payment_check", sql`${t.paymentStatus} in ('unpaid', 'paid', 'refund_due', 'refunded', 'pass_redeemed')`),
+    check("kids_workshop_enrollments_price_check", sql`${t.priceSnapshotPaise} >= 0`), // 0026
   ]
 );
 

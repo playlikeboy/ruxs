@@ -22,9 +22,10 @@ export default async function MorePage({ params }: { params: Promise<{ vendor: s
       <div className="rounded-card border border-line bg-surface px-4">
         <TapFeedbackSwitch />
       </div>
-      {groups.map((g) => (
-        <section key={g.title} aria-labelledby={`more-${g.title}`}>
-          <h2 id={`more-${g.title}`} className="mb-2 text-sm font-semibold text-muted">
+      {groups.map((g, i) => (
+        // Index ids: group titles can repeat ("Store" twice for a store) and hold spaces.
+        <section key={g.title + i} aria-labelledby={`more-group-${i}`}>
+          <h2 id={`more-group-${i}`} className="mb-2 text-sm font-semibold text-muted">
             {g.title}
           </h2>
           <div className="grid gap-2 sm:grid-cols-2">

@@ -18,6 +18,7 @@ import { LocationChip } from "@/features/consumer/components/location-chip";
 import { SearchBar } from "@/features/consumer/components/search-bar";
 import { StoreCard } from "@/features/consumer/components/store-card";
 import { ViewCartBar } from "@/features/consumer/components/view-cart-bar";
+import { ageMeta } from "@/features/store/components/store-product-card";
 import { getKidsActivities } from "@/features/kids/queries";
 import { getCategories } from "@/features/platform/queries";
 import { getStoreHome } from "@/features/store/queries";
@@ -178,7 +179,7 @@ export default async function ExplorePage() {
                   image={p.image}
                   cover={<CoverArt theme={p.categoryId} />}
                   title={p.name}
-                  meta={p.ageLabel}
+                  meta={ageMeta(p.ageLabel)}
                   pricePaise={p.pricePaise}
                   mrpPaise={p.mrpPaise}
                   href={`/app/kids/shop/p/${p.slug}`}

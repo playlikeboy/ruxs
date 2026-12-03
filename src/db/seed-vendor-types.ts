@@ -5,6 +5,7 @@
  *
  *   bun --env-file=.env src/db/seed-vendor-types.ts
  */
+import "./seed-guard";
 import crypto from "crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { scriptDb, scriptPool } from "./script-client";

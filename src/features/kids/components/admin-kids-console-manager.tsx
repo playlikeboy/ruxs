@@ -3,6 +3,7 @@
 import { UiIcon } from "@/components/ui/app-icon";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ShieldAlert,
@@ -76,6 +77,10 @@ export function AdminKidsConsoleManager({
   reviews: ReviewRow[];
 }) {
   const router = useRouter();
+  // Anyone not yet approved with a passed safety review is hidden from parents: show them first.
+  const cleared = (p: ProviderRow) => p.profile?.verificationStatus === "approved" && p.profile?.safetyReviewStatus === "passed";
+  const sortedProviders = [...providers].sort((a, b) => Number(cleared(a)) - Number(cleared(b)));
+  const needsReview = providers.filter((p) => !cleared(p) && p.profile?.verificationStatus !== "rejected").length;
   const [activeTab, setActiveTab] = useState<"providers" | "passes" | "reviews">("providers");
   const [editingProvider, setEditingProvider] = useState<ProviderRow | null>(null);
   const [status, setStatus] = useState<VerificationStatus>("pending");
@@ -147,7 +152,7 @@ export function AdminKidsConsoleManager({
               : "bg-surface text-muted hover:text-ink border border-line"
           }`}
         >
-          Mentors & Academies ({providers.length})
+          Providers ({providers.length}{needsReview ? `, ${needsReview} to review` : ""})
         </button>
 
         <button
@@ -160,7 +165,7 @@ export function AdminKidsConsoleManager({
               : "bg-surface text-muted hover:text-ink border border-line"
           }`}
         >
-          Holiday Passes ({passes.length})
+          Passes ({passes.length})
         </button>
 
         <button
@@ -173,15 +178,20 @@ export function AdminKidsConsoleManager({
               : "bg-surface text-muted hover:text-ink border border-line"
           }`}
         >
-          Moderated Reviews ({reviews.length})
+          Reviews ({reviews.length})
         </button>
       </div>
 
       {/* TAB 1: Providers Audit */}
       {activeTab === "providers" && (
         <div className="space-y-3">
+          {sortedProviders.length === 0 && (
+            <p className="rounded-[16px] border border-dashed border-line bg-surface p-6 text-center text-sm text-muted">
+              No kids providers yet. Add one from Vendors, New vendor, then review them here before parents can see them.
+            </p>
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {providers.map((p) => {
+            {sortedProviders.map((p) => {
               const isApproved = p.profile?.verificationStatus === "approved";
               const safetyCleared = p.profile?.safetyReviewStatus === "passed";
 
@@ -202,7 +212,7 @@ export function AdminKidsConsoleManager({
                         ) : (
                           <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
-                        <span>{p.profile?.verificationStatus ?? "Not set up"}</span>
+                        <span>{p.profile?.verificationStatus ?? "not set up"}</span>
                       </span>
 
                       <span
@@ -224,7 +234,7 @@ export function AdminKidsConsoleManager({
                       </div>
                       <div>
                         <span className="font-semibold text-ink">Experience: </span>
-                        {p.profile?.experienceYears ? `${p.profile.experienceYears} Years` : "—"}
+                        {p.profile?.experienceYears ? `${p.profile.experienceYears} ${p.profile.experienceYears === 1 ? "year" : "years"}` : "—"}
                       </div>
                       {p.profile?.safetyNotes && (
                         <div>
@@ -235,7 +245,10 @@ export function AdminKidsConsoleManager({
                     </div>
                   </div>
 
-                  <div className="mt-4 border-t border-line/60 pt-3 flex justify-end">
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-line/60 pt-3">
+                    <Link href={`/admin/vendors/${p.vendor.id}`} className="inline-flex min-h-10 items-center text-sm font-semibold text-muted hover:text-ink hover:underline">
+                      Store details
+                    </Link>
                     <button
                       type="button"
                       onClick={() => openEditModal(p)}
@@ -254,6 +267,9 @@ export function AdminKidsConsoleManager({
       {/* TAB 2: Passes */}
       {activeTab === "passes" && (
         <div className="space-y-3">
+          {passes.length === 0 && (
+            <p className="rounded-[16px] border border-dashed border-line bg-surface p-6 text-center text-sm text-muted">No passes yet.</p>
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {passes.map((pass) => (
               <div
@@ -262,7 +278,7 @@ export function AdminKidsConsoleManager({
               >
                 <div className="flex items-center justify-between">
                   <span className="rounded-full bg-brand-peach px-2.5 py-0.5 text-xs font-semibold text-accent">
-                    {pass.creditsTotal} Credits
+                    {pass.creditsTotal} {pass.creditsTotal === 1 ? "credit" : "credits"}
                   </span>
                   <span className="text-sm font-semibold tabular-nums text-ink">
                     {formatINR(pass.pricePaise)}

@@ -72,7 +72,9 @@ export function TodayPlansOffControl({
       toast.success(
         item.skipped
           ? `${item.productName} is back on for today`
-          : `Skipped today. ${item.vendorName} has been told.`
+          : res.isLate
+            ? `Skipped today. It was after the cutoff, so ${item.vendorName} may still charge for it.`
+            : `Skipped today. ${item.vendorName} has been told.`
       );
       router.refresh();
     });
@@ -84,7 +86,7 @@ export function TodayPlansOffControl({
       return;
     }
 
-    if (!window.confirm("Skip all remaining deliveries for today? Each vendor is told immediately.")) {
+    if (!window.confirm("Skip all remaining deliveries for today? Each store is told right away.")) {
       return;
     }
 
@@ -156,7 +158,13 @@ export function TodayPlansOffControl({
                     {item.skipped ? "Off today" : "Coming"}
                   </Pill>
                   <span className="min-w-0 truncate text-ui-caption text-muted">
-                    {item.skipped ? `by ${clockLabel(item.cutoffAt)}` : `${item.qty} ${item.unit} · by ${clockLabel(item.cutoffAt)}`}
+                    {/* The cutoff leads so it never truncates at 360px; "1 unit" adds nothing, so a count shows only when it says something. */}
+                    {[
+                      item.locked ? null : `${item.skipped ? "Resume" : "Change"} by ${clockLabel(item.cutoffAt)}`,
+                      item.skipped || (item.qty === 1 && item.unit === "unit") ? null : `${item.qty} ${item.qty === 1 ? item.unit : `${item.unit}s`}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "Changes closed"}
                   </span>
                 </span>
               </span>

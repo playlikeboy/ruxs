@@ -59,7 +59,7 @@ export function AdminBookingsList({ rows }: { rows: AdminBookingItem[] }) {
       <div className="flex justify-end">
         <ExportButton
           filename="ruxs-bookings"
-          title="Export Bookings"
+          title="Export this page"
           getData={getExportData}
         />
       </div>

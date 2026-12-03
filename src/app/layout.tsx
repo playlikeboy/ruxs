@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
+import { jsonLdHtml } from "@/lib/seo";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -29,9 +30,8 @@ export const metadata: Metadata = {
     icon: [
       { url: "/brand/ruxs-app-icon-192.png", sizes: "192x192", type: "image/png" },
       { url: "/brand/ruxs-app-icon-512.png", sizes: "512x512", type: "image/png" },
-      { url: "/brand/ruxs-app-icon.svg", type: "image/svg+xml" },
     ],
-    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/apple-icon.png", sizes: "192x192", type: "image/png" }],
     shortcut: ["/brand/ruxs-app-icon-192.png"],
   },
   appleWebApp: { capable: true, statusBarStyle: "default", title: "RUXs" },
@@ -50,14 +50,6 @@ export const metadata: Metadata = {
         width: 1200,
         height: 630,
         type: "image/jpeg",
-        alt: "RUXs — local services for everyday life, kids and home",
-      },
-      {
-        url: "https://ruxs.in/og.png",
-        secureUrl: "https://ruxs.in/og.png",
-        width: 1200,
-        height: 630,
-        type: "image/png",
         alt: "RUXs — local services for everyday life, kids and home",
       },
     ],
@@ -80,7 +72,7 @@ const jsonLd = {
     },
     {
       "@type": "Organization", "@id": "https://ruxs.in/#organization", name: "RUXs", url: "https://ruxs.in",
-      logo: "https://ruxs.in/brand/ruxs-app-logo.svg", sameAs: ["https://twitter.com/ruxs_in", "https://github.com/playlikeboy/ruxs"],
+      logo: "https://ruxs.in/brand/ruxs-app-icon-512.png", sameAs: ["https://github.com/playlikeboy/ruxs"],
     },
   ],
 };
@@ -88,7 +80,7 @@ const jsonLd = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en-IN">
-      <head><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} /></head>
+      <head><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }} /></head>
       <body className={geistSans.variable + " " + geistMono.variable + " min-h-screen bg-bg text-ink antialiased"}>
         <ServiceWorkerRegister />
         {children}

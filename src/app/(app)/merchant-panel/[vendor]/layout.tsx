@@ -88,7 +88,7 @@ export default async function VendorLayout({
       </div>
 
       <div className="lg:hidden">
-        <VendorBottomNav slug={slug} badges={badges} vendorType={vendorType} />
+        <VendorBottomNav slug={slug} badges={badges} vendorType={vendorType} role={access.role} />
       </div>
       <MerchantPulse slug={slug} initial={{ orders: newOrders, requests }} />
     </div>

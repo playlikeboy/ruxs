@@ -7,26 +7,28 @@ import { paymentState, vendorBalance, type BalancePayout } from "@/core/payouts"
 
 type BalanceReader = Pick<ReturnType<typeof getDb>, "select">;
 
-/** Paid online money and payouts, optionally limited to one vendor. */
-function balanceRows(db: BalanceReader, vendorId?: string) {
-  return Promise.all([
-    db
-      .select({
-        vendorId: payments.vendorId,
-        amountPaise: payments.amountPaise,
-        purpose: payments.purpose,
-        orderStatus: shopOrders.status,
-        bookingStatus: bookings.status,
-      })
-      .from(payments)
-      .leftJoin(shopOrders, eq(payments.shopOrderId, shopOrders.id))
-      .leftJoin(bookings, eq(payments.bookingId, bookings.id))
-      .where(vendorId ? and(eq(payments.vendorId, vendorId), eq(payments.status, "paid")) : eq(payments.status, "paid")),
-    db
-      .select({ vendorId: vendorPayouts.vendorId, amountPaise: vendorPayouts.amountPaise, status: vendorPayouts.status })
-      .from(vendorPayouts)
-      .where(vendorId ? eq(vendorPayouts.vendorId, vendorId) : undefined),
-  ]);
+/**
+ * Paid online money and payouts, optionally limited to one vendor. Read in
+ * turn, not with Promise.all: callers pass a transaction (one connection).
+ */
+async function balanceRows(db: BalanceReader, vendorId?: string) {
+  const paid = await db
+    .select({
+      vendorId: payments.vendorId,
+      amountPaise: payments.amountPaise,
+      purpose: payments.purpose,
+      orderStatus: shopOrders.status,
+      bookingStatus: bookings.status,
+    })
+    .from(payments)
+    .leftJoin(shopOrders, eq(payments.shopOrderId, shopOrders.id))
+    .leftJoin(bookings, eq(payments.bookingId, bookings.id))
+    .where(vendorId ? and(eq(payments.vendorId, vendorId), eq(payments.status, "paid")) : eq(payments.status, "paid"));
+  const payouts = await db
+    .select({ vendorId: vendorPayouts.vendorId, amountPaise: vendorPayouts.amountPaise, status: vendorPayouts.status })
+    .from(vendorPayouts)
+    .where(vendorId ? eq(vendorPayouts.vendorId, vendorId) : undefined);
+  return [paid, payouts] as const;
 }
 
 type PaidRow = Awaited<ReturnType<typeof balanceRows>>[0][number];

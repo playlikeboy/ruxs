@@ -30,7 +30,7 @@ export default async function MenuPage({ params, searchParams }: { params: Promi
   const active = picked && groups.has(picked) ? picked : null;
   const shown = active ? [[active, groups.get(active)!] as const] : Array.from(groups.entries());
   const newHref = `${base}/new${active && active !== OTHER ? `?section=${encodeURIComponent(active)}` : ""}`;
-  const chip = (on: boolean) => "flex min-h-9 shrink-0 items-center rounded-full px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " + (on ? "bg-ink text-white" : "border border-line bg-surface text-ink hover:border-ink/30");
+  const chip = (on: boolean) => "flex min-h-10 shrink-0 items-center rounded-full px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " + (on ? "bg-ink text-white" : "border border-line bg-surface text-ink hover:border-ink/30");
 
   return (
     <div className="space-y-5 px-4 py-5 sm:px-6">

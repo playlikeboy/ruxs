@@ -17,7 +17,7 @@ import { Thumb } from "@/components/app-ui/thumb";
 import { formatINR } from "@/core/money";
 import type { StoreReturnStatus } from "@/features/store/types";
 
-export const metadata: Metadata = { title: "Store order · RUXs" };
+export const metadata: Metadata = { title: "RUXs Store order" };
 
 const IST = "Asia/Kolkata";
 const dateTime = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: IST });
@@ -74,7 +74,7 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ id:
           title={`Order ${order.orderNumber}`}
           subtitle={`Ordered ${dateTime.format(order.createdAt)}`}
           back="/app/kids/shop/orders"
-          backLabel="Back to orders"
+          backLabel="Back to RUXs Store orders"
         />
       }
     >

@@ -192,6 +192,13 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
 
   const handleBulkStatus = (status: "active" | "suspended") => {
     if (selectedIds.length === 0) return;
+    const n = selectedIds.length;
+    if (
+      status === "suspended" &&
+      !window.confirm(`Suspend ${n} ${n === 1 ? "store" : "stores"}? They disappear from the app and their panels lock.`)
+    ) {
+      return;
+    }
     startTransition(async () => {
       const res = await adminBulkSetVendorStatus({ vendorIds: selectedIds, status });
       if (!res.ok) toast.error(res.error);
@@ -271,7 +278,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
         <div className="flex items-center gap-2">
           <ExportButton
             filename="ruxs-vendors"
-            title="Export CSV"
+            title="Export this page"
             getData={getExportData}
           />
         </div>

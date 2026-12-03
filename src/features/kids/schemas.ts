@@ -90,7 +90,8 @@ export const saveKidsServiceSchema = z.object({
   categoryId: z.string().min(2),
   title: z.string().trim().min(3).max(100),
   description: z.string().max(1000).optional(),
-  imageUrl: z.string().url().optional().or(z.literal("")),
+  // https only: z.string().url() alone also accepts javascript: and data: links.
+  imageUrl: z.string().trim().max(1000).regex(/^https:\/\/[^\s]+$/i, "Image link must start with https://").optional().or(z.literal("")),
   minAge: z.coerce.number().int().min(3).max(16),
   maxAge: z.coerce.number().int().min(3).max(18),
   suitableClasses: z.array(z.string()).default([]),

@@ -61,6 +61,10 @@ export default async function MerchantSignInPage({ searchParams }: { searchParam
               <Link href="/sign-in" className="font-semibold text-white underline-offset-4 hover:underline">Household sign in</Link>
             </p>
             <p>
+              Added to a team by email?{" "}
+              <Link href="/sign-in" className="font-semibold text-white underline-offset-4 hover:underline">Sign in with that email</Link>, then come back here.
+            </p>
+            <p>
               <Link href="/handler/forgot-password" className="text-white/50 underline-offset-4 hover:underline">Forgot password?</Link>
             </p>
           </div>

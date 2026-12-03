@@ -105,8 +105,24 @@ export async function sendTestNotificationEmail() {
   return res.ok ? { ok: true as const } : { ok: false as const, error: "Could not send the test email. Please try again later." };
 }
 
+/**
+ * Browser push services we deliver to. The endpoint comes from the browser and
+ * the server POSTs to it, so any other host would let a caller aim our requests elsewhere.
+ */
+const PUSH_HOSTS = ["fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com"];
+
+function isPushServiceUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    return url.protocol === "https:" && !url.port && PUSH_HOSTS.some((h) => host === h || host.endsWith("." + h));
+  } catch {
+    return false;
+  }
+}
+
 const pushSubscriptionSchema = z.object({
-  endpoint: z.string().url().startsWith("https://").max(1000),
+  endpoint: z.string().max(1000).refine(isPushServiceUrl, "Unknown push service"),
   keys: z.object({ p256dh: z.string().min(40).max(200), auth: z.string().min(16).max(64) }),
 });
 

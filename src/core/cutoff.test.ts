@@ -55,3 +55,23 @@ describe("cutoff rules", () => {
     });
   });
 });
+
+describe("cutoff edges", () => {
+  it("handles a midnight cutoff and month/year rollover in IST", () => {
+    // Cutoff 00:00 on 1 Jan 2027 IST = 2026-12-31 18:30 UTC
+    expect(isLate(new Date("2026-12-31T18:30:00.000Z"), "2027-01-01", "00:00")).toBe(false);
+    expect(isLate(new Date("2026-12-31T18:30:00.001Z"), "2027-01-01", "00:00")).toBe(true);
+  });
+
+  it("handles a late-evening cutoff on a leap day", () => {
+    // 23:59 IST on 29 Feb 2028 = 18:29 UTC the same day
+    expect(isLate(new Date("2028-02-29T18:29:00.000Z"), "2028-02-29", "23:59")).toBe(false);
+    expect(isLate(new Date("2028-02-29T18:29:00.001Z"), "2028-02-29", "23:59")).toBe(true);
+  });
+
+  it("rounds an odd half charge up to the whole paisa and keeps integers", () => {
+    expect(lateCharge("half", 3, 3333)).toEqual({ refused: false, chargePaise: 5000 }); // 4999.5 → 5000
+    expect(lateCharge("half", 1, 1)).toEqual({ refused: false, chargePaise: 1 });
+    expect(lateCharge("full", 0, 9000)).toEqual({ refused: false, chargePaise: 0 });
+  });
+});

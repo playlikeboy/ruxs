@@ -26,8 +26,8 @@ export function ConfirmDeliveryButton({
   const isConsumerConfirmed = Boolean(consumerDeliveredAt);
   const isVendorConfirmed = Boolean(vendorDeliveredAt);
 
-  // If already delivered, no need for active confirmation button
-  if (status === "delivered" || status === "cancelled" || status === "rejected" || status === "awaiting_payment") {
+  // Only an order the store has taken (accepted or out for delivery) can be confirmed as received.
+  if (status !== "accepted" && status !== "out_for_delivery") {
     return null;
   }
 

@@ -25,20 +25,6 @@ export function TiffinKitchenPrep({
   confirmedProducts,
   skipsToday,
 }: TiffinKitchenPrepProps) {
-  // Infer meal characteristics from product names
-  const vegCount = confirmedProducts
-    .filter((p) => !p.name.toLowerCase().includes("chicken") && !p.name.toLowerCase().includes("egg") && !p.name.toLowerCase().includes("non-veg") && !p.name.toLowerCase().includes("fish"))
-    .reduce((s, p) => s + p.qty, 0);
-
-  const nonVegCount = confirmedProducts
-    .filter((p) => p.name.toLowerCase().includes("chicken") || p.name.toLowerCase().includes("egg") || p.name.toLowerCase().includes("non-veg") || p.name.toLowerCase().includes("fish"))
-    .reduce((s, p) => s + p.qty, 0);
-
-  // Extra rotis estimate (assuming standard 4 rotis per tiffin or explicit extra roti orders)
-  const extraRotis = confirmedProducts
-    .filter((p) => p.name.toLowerCase().includes("roti") || p.name.toLowerCase().includes("chapati"))
-    .reduce((s, p) => s + p.qty, 0);
-
   const handlePrint = () => {
     window.print();
   };
@@ -51,55 +37,25 @@ export function TiffinKitchenPrep({
             <ChefHat className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>
-            <h2 className="text-base font-bold text-ink">Kitchen Prep · {storeName}</h2>
-            <p className="text-xs text-muted">Daily head-count sheet for cook, meal segregation &amp; skip list</p>
+            <h2 className="text-base font-bold text-ink">Kitchen prep · {storeName}</h2>
+            <p className="text-xs text-muted">Head count for the cook and today&apos;s skip list</p>
           </div>
         </div>
 
         <button
           type="button"
           onClick={handlePrint}
-          className="flex h-9 items-center gap-1.5 rounded-[10px] bg-accent px-3 text-xs font-semibold text-white shadow-2xs transition hover:opacity-90 active:scale-95 print:hidden"
+          className="flex min-h-10 items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-[13px] font-semibold text-ink transition hover:border-accent print:hidden"
         >
           <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Print Kitchen Sheet</span>
+          <span>Print kitchen sheet</span>
         </button>
       </div>
 
-      {/* Headcount KPI Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-        <div className="rounded-[12px] border border-line bg-bg p-3 shadow-2xs">
-          <p className="text-[10px] uppercase font-bold text-warn tracking-wider">Total Tiffins To Pack</p>
-          <p className="mt-1 font-mono text-3xl font-black text-ink tabular-nums">
-            {totalMeals}
-          </p>
-          <p className="text-muted text-[11px]">Boxes needed for today</p>
-        </div>
-
-        <div className="rounded-[12px] border border-line bg-bg p-3 shadow-2xs">
-          <p className="text-[10px] uppercase font-bold text-good tracking-wider">Pure Veg Tiffins</p>
-          <p className="mt-1 font-mono text-3xl font-black text-good tabular-nums">
-            {vegCount}
-          </p>
-          <p className="text-muted text-[11px]">Green label boxes</p>
-        </div>
-
-        <div className="rounded-[12px] border border-line bg-bg p-3 shadow-2xs">
-          <p className="text-[10px] uppercase font-bold text-bad tracking-wider">Non-Veg Tiffins</p>
-          <p className="mt-1 font-mono text-3xl font-black text-bad tabular-nums">
-            {nonVegCount}
-          </p>
-          <p className="text-muted text-[11px]">Red label boxes</p>
-        </div>
-
-        <div className="rounded-[12px] border border-line bg-bg p-3 shadow-2xs">
-          <p className="text-[10px] uppercase font-bold text-warn tracking-wider">Rotis Headcount</p>
-          <p className="mt-1 font-mono text-3xl font-black text-ink tabular-nums">
-            {totalMeals * 4 + extraRotis}
-          </p>
-          <p className="text-muted text-[11px]">Est. 4 rotis/box + extras</p>
-        </div>
-      </div>
+      {/* Only real counts: diet splits and roti estimates guessed from names were wrong too often. */}
+      <p className="text-sm text-muted">
+        <span className="text-2xl font-bold tabular-nums text-ink">{totalMeals}</span> {totalMeals === 1 ? "tiffin" : "tiffins"} to pack today
+      </p>
 
       {/* Itemized Prep Breakdown & Skips List */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-1">
@@ -107,10 +63,10 @@ export function TiffinKitchenPrep({
         <div className="rounded-[14px] border border-line bg-bg p-3.5 space-y-2">
           <div className="flex items-center gap-1.5 font-bold text-ink">
             <UtensilsCrossed className="h-4 w-4 text-accent" aria-hidden="true" />
-            <span>Items to Cook Today</span>
+            <span>Items to cook today</span>
           </div>
           {confirmedProducts.length === 0 ? (
-            <p className="text-muted text-xs">No active subscription meals scheduled for today.</p>
+            <p className="text-muted text-xs">No plan meals to cook today.</p>
           ) : (
             <ul className="divide-y divide-line">
               {confirmedProducts.map((p) => (
@@ -130,17 +86,17 @@ export function TiffinKitchenPrep({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 font-bold text-ink">
               <AlertTriangle className="h-4 w-4 text-warn" aria-hidden="true" />
-              <span>Paused / Skipped for Today</span>
+              <span>Skipped today</span>
             </div>
             <span className="text-[11px] font-mono font-semibold text-muted">
-              {skipsToday.length} skips
+              {skipsToday.length} {skipsToday.length === 1 ? "skip" : "skips"}
             </span>
           </div>
 
           {skipsToday.length === 0 ? (
             <div className="flex items-center gap-2 text-good py-2">
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              <span>Full attendance today. No customer skips recorded.</span>
+              <span>No skips today.</span>
             </div>
           ) : (
             <ul className="divide-y divide-line max-h-48 overflow-y-auto">

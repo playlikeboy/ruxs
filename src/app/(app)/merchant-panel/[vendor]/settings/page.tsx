@@ -10,7 +10,9 @@ import { getMyTypeProfile } from "@/features/vendor-types/queries";
 import { VENDOR_TYPE_INFO } from "@/core/vendor-types";
 import { CardSection, PageHeader } from "@/components/ui/card";
 import { ButtonLink } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { TeamList } from "@/features/vendors/components/team-list";
+
+const joinedFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
 
 export const metadata = { title: "Settings" };
 
@@ -38,6 +40,8 @@ export default async function SettingsPage({
   ]);
 
   const pendingInvites = invites.filter((invite) => !invite.acceptedAt);
+  // Members are stored by account id; the invite they accepted tells us which email that was.
+  const emailByUser = new Map(invites.filter((i) => i.acceptedUserId).map((i) => [i.acceptedUserId!, i.email]));
 
   return (
     <div className="max-w-3xl space-y-6 p-4 sm:p-6">
@@ -78,31 +82,19 @@ export default async function SettingsPage({
 
       <CardSection
         title="Team & staff access"
-        description="Invite drivers or kitchen staff by email. They get access once they sign in with the same verified email."
+        description="Add your own staff or delivery riders by email. RUXs does not email them: ask them to sign in to RUXs with that verified email and open ruxs.in/merchant-panel. Staff see orders, plans and customers; riders see today's run."
       >
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-muted">Active team ({members.length})</h3>
-          {members.length === 0 ? (
-            <p className="text-sm text-muted">No team members have joined yet.</p>
-          ) : members.map((member) => (
-            <div key={member.userId} className="flex items-center justify-between gap-3 border-t border-line py-3 text-sm">
-              <span className="font-mono text-xs text-muted">User ID: {member.userId.substring(0, 8)}…</span>
-              <Badge className="capitalize">{member.role}</Badge>
-            </div>
-          ))}
-        </div>
-
-        {pendingInvites.length > 0 && (
-          <div className="mt-4 space-y-2 border-t border-line pt-3">
-            <h3 className="text-sm font-semibold text-muted">Pending invites ({pendingInvites.length})</h3>
-            {pendingInvites.map((invite) => (
-              <div key={invite.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 last:border-0">
-                <span className="min-w-0 break-all text-sm font-medium text-ink">{invite.email}</span>
-                <Badge tone="warn" className="capitalize">{invite.role} · pending</Badge>
-              </div>
-            ))}
-          </div>
-        )}
+        <TeamList
+          slug={slug}
+          members={members.map((m) => ({
+            userId: m.userId,
+            role: m.role,
+            email: emailByUser.get(m.userId) ?? (m.userId === access.user.id ? access.user.primaryEmail ?? null : null),
+            joinedOn: joinedFmt.format(m.createdAt),
+            isYou: m.userId === access.user.id,
+          }))}
+          invites={pendingInvites.map((i) => ({ id: i.id, email: i.email, role: i.role }))}
+        />
 
         <div className="mt-4 border-t border-line pt-4">
           <h3 className="mb-2 text-sm font-semibold text-ink">Invite a team member</h3>

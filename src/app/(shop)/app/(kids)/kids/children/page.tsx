@@ -5,7 +5,7 @@ import { ScreenHeader } from "@/components/app-ui/screen-header";
 import { SettingsScreen } from "@/components/app-ui/screen";
 
 export const metadata: Metadata = {
-  title: "My children · RUXs Kids",
+  title: "My children",
   description: "Your children's profiles, used to book classes and workshops that fit their age.",
 };
 

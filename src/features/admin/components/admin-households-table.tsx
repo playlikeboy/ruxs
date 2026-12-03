@@ -60,7 +60,7 @@ export function AdminHouseholdsTable({ people }: { people: HouseholdRow[] }) {
       <div className="flex justify-end">
         <ExportButton
           filename="ruxs-households"
-          title="Export Households"
+          title="Export this page"
           getData={getExportData}
         />
       </div>

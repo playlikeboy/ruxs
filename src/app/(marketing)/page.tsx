@@ -1,7 +1,6 @@
-/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { ArrowRight, Check, PackageCheck, Plus } from "lucide-react";
-import { buildMetadata, organizationJsonLd, faqJsonLd } from "@/lib/seo";
+import { buildMetadata, organizationJsonLd, faqJsonLd, jsonLdHtml } from "@/lib/seo";
 import { formatINR } from "@/core/money";
 import { CoverArt } from "@/components/ui/cover-art";
 import { AppPreview } from "@/components/marketing/app-preview";
@@ -38,8 +37,8 @@ const sectionHeading = "text-balance text-4xl font-bold leading-[1.05] tracking-
 export default function HomePage() {
   return (
     <div className="pb-4">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd()) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd(faqs)) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(organizationJsonLd()) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(faqJsonLd(faqs)) }} />
 
       {/* Hero: the app, standing on the street it serves */}
       <section aria-labelledby="hero-title" className="relative overflow-hidden bg-brand-butter">
@@ -86,21 +85,24 @@ export default function HomePage() {
       <section aria-labelledby="kids-title" className="mx-auto mt-20 grid max-w-6xl items-center gap-10 px-4 sm:px-6 lg:mt-28 lg:grid-cols-[380px_1fr] lg:gap-16">
         <div className="relative mx-auto w-full max-w-[380px]">
           <div aria-hidden="true" className="absolute inset-0 rotate-3 rounded-[24px] bg-brand-peach" />
-          <img
-            src="/banners/kids-act.jpg"
-            alt="Illustration of a happy child with a tablet, imagining games, dinosaurs, storybooks and painting"
-            width={440}
-            height={440}
-            loading="lazy"
-            decoding="async"
-            className="relative block aspect-square w-full -rotate-2 rounded-[24px] object-cover"
-          />
+          <picture className="relative block">
+            <source srcSet="/banners/kids-act.webp" type="image/webp" />
+            <img
+              src="/banners/kids-act.jpg"
+              alt="Illustration of a happy child with a tablet, imagining games, dinosaurs, storybooks and painting"
+              width={440}
+              height={440}
+              loading="lazy"
+              decoding="async"
+              className="relative block aspect-square w-full -rotate-2 rounded-[24px] object-cover"
+            />
+          </picture>
         </div>
         <div className="min-w-0">
           <h2 id="kids-title" className={sectionHeading}>
             Dance, robots, chess, clay.
           </h2>
-          <p className="mt-4 max-w-lg text-lg leading-relaxed text-ink/80">Classes, workshops and holiday camps for ages 2 to 14, from teachers near you.</p>
+          <p className="mt-4 max-w-lg text-lg leading-relaxed text-ink/80">Classes, workshops and holiday camps for school-age kids, from teachers near you.</p>
 
           <ul className="-mx-4 mt-8 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden">
             {kidsRail.map((item) => (

@@ -80,6 +80,12 @@ export const ledgerEntries = pgTable(
   (t) => [
     uniqueIndex("ledger_entries_idempotency_idx").on(t.idempotencyKey),
     index("ledger_entries_vendor_cust_idx").on(t.vendorId, t.customerId),
+    index("ledger_entries_customer_created_idx").on(t.customerId, t.createdAt), // 0026
+    // Charges are never negative and credits never positive; adjustments go either way. (0026)
+    check(
+      "ledger_entries_sign_check",
+      sql`(${t.type} not in ('delivery', 'late_fee', 'deposit') or ${t.amountPaise} >= 0) and (${t.type} not in ('payment', 'deposit_refund') or ${t.amountPaise} <= 0)`
+    ),
     check(
       "ledger_entries_type_check",
       sql`${t.type} in ('delivery', 'late_fee', 'deposit', 'deposit_refund', 'payment', 'adjustment')`

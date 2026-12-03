@@ -47,7 +47,7 @@ export async function setDayChange(input: unknown) {
     const access = await requireVendorAccess(slug, ["owner", "staff"]);
 
     const [sub] = await db
-      .select({ product: { name: products.name, cutoffAt: products.cutoffAt, lateRule: products.lateRule } })
+      .select({ product: { id: products.id, name: products.name, cutoffAt: products.cutoffAt, lateRule: products.lateRule } })
       .from(subscriptions)
       .innerJoin(products, eq(subscriptions.productId, products.id))
       .where(

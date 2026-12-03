@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { VENDOR_TYPES } from "@/core/vendor-types";
+import { isHttpsMapsLink } from "@/core/maps";
 
 const optionalCoord = (min: number, max: number) => z.number().min(min).max(max).nullable();
 
@@ -21,7 +22,7 @@ export const vendorDetailsSchema = z.object({
     .string()
     .trim()
     .max(2000)
-    .refine((v) => v === "" || /^https:\/\/([a-z.]*\.)?(google\.[a-z.]+|goo\.gl|g\.co)\//.test(v), "Use a Google Maps link")
+    .refine((v) => v === "" || isHttpsMapsLink(v), "Use a Google Maps link")
     .optional(),
 });
 

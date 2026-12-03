@@ -72,7 +72,7 @@ export default async function ServicesPage({ params }: { params: Promise<{ vendo
               {isOwner && (
                 <div className="mt-3 flex items-center justify-end gap-4">
                   <ArchiveServiceButton slug={slug} id={s.id} name={s.name} />
-                  <ServiceForm slug={slug} categories={categories} service={s} triggerLabel="Edit" triggerClassName="text-xs font-semibold text-accent" />
+                  <ServiceForm slug={slug} categories={categories} service={s} triggerLabel="Edit" triggerClassName="inline-flex min-h-10 items-center px-2 text-sm font-semibold text-accent hover:underline" />
                 </div>
               )}
             </li>

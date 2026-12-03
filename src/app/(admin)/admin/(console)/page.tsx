@@ -14,6 +14,7 @@ import {
   Clock,
   LifeBuoy,
   Settings,
+  Inbox,
 } from "lucide-react";
 import { formatINR } from "@/core/money";
 import { getAdminBadges, getAdminOverview } from "@/features/admin/queries";
@@ -52,7 +53,7 @@ export default async function AdminOverviewPage() {
       label: "Active plans",
       value: String(o.activeSubs),
       sub: "Daily recurring subscriptions",
-      href: "/admin/vendors",
+      href: "/admin/households",
       icon: Repeat,
     },
     {
@@ -67,11 +68,27 @@ export default async function AdminOverviewPage() {
   const attention = [
     {
       show: b.pendingVendors > 0,
-      text: `${b.pendingVendors} store ${b.pendingVendors === 1 ? "application" : "applications"} waiting for review`,
+      text: `${b.pendingVendors} ${b.pendingVendors === 1 ? "store is" : "stores are"} pending approval`,
       href: "/admin/vendors?status=pending",
       icon: Store,
-      badge: "Pending approval",
+      badge: "Pending stores",
       tone: "border-warn/25 bg-brand-butter",
+    },
+    {
+      show: b.newApplications > 0,
+      text: `${b.newApplications} new merchant ${b.newApplications === 1 ? "application" : "applications"} to call`,
+      href: "/admin/applications",
+      icon: Inbox,
+      badge: "Applications",
+      tone: "border-warn/25 bg-brand-butter",
+    },
+    {
+      show: b.openTickets > 0,
+      text: `${b.openTickets} open ${b.openTickets === 1 ? "ticket" : "tickets"} from households`,
+      href: "/admin/tickets",
+      icon: LifeBuoy,
+      badge: "Tickets",
+      tone: "border-accent/25 bg-brand-peach",
     },
     {
       show: b.openPayouts > 0,
@@ -172,7 +189,7 @@ export default async function AdminOverviewPage() {
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-muted" aria-hidden="true" />
               <h2 className="text-sm font-bold uppercase tracking-wider text-ink">
-                Latest App Orders
+                Latest app orders
               </h2>
             </div>
             <Link href="/admin/orders" className="text-xs font-semibold text-accent hover:underline">
@@ -232,7 +249,7 @@ export default async function AdminOverviewPage() {
           {attention.length === 0 ? (
             <div className="space-y-1 rounded-card border border-line bg-surface p-5 text-center text-xs text-muted">
               <p className="font-semibold text-ink">Nothing waiting</p>
-              <p>No store applications, withdrawal requests or refunds need action.</p>
+              <p>No applications, pending stores, tickets, withdrawals or refunds need action.</p>
             </div>
           ) : (
             <ul className="space-y-2.5">

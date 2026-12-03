@@ -1,6 +1,7 @@
 import { requireVendorModule } from "@/lib/auth/session";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { todayIST } from "@/core/time";
 import { getVendorBills } from "@/features/billing/queries";
 import { GenerateBillsButton } from "@/features/billing/components/generate-bills-button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,6 +12,7 @@ export const metadata = { title: "Bills for the month" };
 
 // Bill periods are calendar months, e.g. 2026-10.
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
+const monthFmt = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 
 export default async function VendorMonthlyBillsPage({
   params,
@@ -18,9 +20,10 @@ export default async function VendorMonthlyBillsPage({
   params: Promise<{ vendor: string; month: string }>;
 }) {
   const { vendor: slug, month } = await params;
-  await requireVendorModule(slug, "bills", ["owner", "staff"]);
+  const access = await requireVendorModule(slug, "bills", ["owner", "staff"]);
   if (!PERIOD.test(month)) notFound();
   const bills = await getVendorBills(slug, month);
+  const label = monthFmt.format(new Date(`${month}-01T00:00:00Z`));
 
   return (
     <div className="max-w-3xl space-y-4 p-4 sm:p-6">
@@ -29,17 +32,16 @@ export default async function VendorMonthlyBillsPage({
       </Link>
 
       <PageHeader
-        title={`Bills for ${month}`}
+        title={`Bills for ${label}`}
         description="Itemised statements, worked out from each household's khata."
-        action={<GenerateBillsButton slug={slug} defaultPeriod={month} />}
+        action={access.role === "owner" ? <GenerateBillsButton slug={slug} defaultPeriod={month} currentPeriod={todayIST().substring(0, 7)} /> : undefined}
       />
 
       {bills.length === 0 ? (
         <EmptyState
-          title={`No bills generated for ${month}`}
-          description="You can generate bills for every active customer khata now."
+          title={`No bills for ${label} yet`}
+          description="Owners can use Generate bills above to make one for every active customer khata."
           icon="bill"
-          action={<GenerateBillsButton slug={slug} defaultPeriod={month} />}
         />
       ) : (
         <ul className="space-y-3">

@@ -38,6 +38,11 @@ export async function redeemPassCredit(input: {
 }) {
   const db = getDb();
   const creditsNeeded = input.creditsToDeduct ?? 1;
+  // A credit always pays for exactly one session; whole credits only.
+  if (!Number.isInteger(creditsNeeded) || creditsNeeded < 1) return { ok: false as const, error: "Invalid number of credits." };
+  if (Boolean(input.bookingId) === Boolean(input.enrollmentId)) {
+    return { ok: false as const, error: "Choose the session this credit pays for." };
+  }
 
   // Check idempotency first, only among this guardian's own passes.
   const [already] = await db
@@ -87,6 +92,20 @@ export async function redeemPassCredit(input: {
           .limit(1);
         if (!own) throw new PassRuleError("Workshop enrollment not found.");
       }
+
+      // One session is paid once: a second tap with a new key must not spend another credit.
+      // The pass row lock above serialises redemptions from the same pass.
+      const [spent] = await tx
+        .select({ id: kidsPassRedemptions.id })
+        .from(kidsPassRedemptions)
+        .where(
+          and(
+            input.bookingId ? eq(kidsPassRedemptions.bookingId, input.bookingId) : eq(kidsPassRedemptions.enrollmentId, input.enrollmentId!),
+            eq(kidsPassRedemptions.status, "redeemed")
+          )
+        )
+        .limit(1);
+      if (spent) throw new PassRuleError("A pass credit already paid for this session.");
 
       const eligibility = canRedeemPass(purchase.remainingCredits, purchase.validUntil, creditsNeeded);
       if (!eligibility.canRedeem) {

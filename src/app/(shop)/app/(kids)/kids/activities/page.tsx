@@ -11,7 +11,7 @@ import { ChipLinks } from "@/components/app-ui/chip-links";
 import { filterKidsActivities, KIDS_AGE_BRACKETS, KIDS_CATEGORIES, type KidsAgeBracketId, type KidsCategoryId } from "@/core/kids";
 
 export const metadata: Metadata = {
-  title: "Kids classes · RUXs Kids",
+  title: "Kids classes",
   description: "Dance, music, chess, art, robotics and sports classes for children from providers near you.",
 };
 
@@ -48,19 +48,19 @@ export default async function KidsActivitiesPage({ searchParams }: { searchParam
   return (
     <CatalogScreen
       tone="kids"
-      header={<ScreenHeader tone="kids" title="Classes" back="/app/kids" backLabel="Back to Kids"  />}
+      header={<ScreenHeader tone="kids" title="Classes" back="/app/kids" backLabel="Back to Kids" />}
       search={<SearchField tone="kids" action={PATH} label="Search classes" placeholder="Dance, chess, robotics…" defaultValue={q} />}
       filters={
         activities.length === 0 ? undefined : (
-        <>
-          <ChipLinks
-            tone="kids"
-            label="Topics"
-            active={topic}
-            items={TOPICS.map((id) => ({ key: id, label: KIDS_CATEGORIES[id].shortLabel, href: href({ topic: id }) }))}
-          />
-          <KidsAgeFilter active={age} hrefFor={(a) => href({ age: a })} />
-        </>
+          <>
+            <ChipLinks
+              tone="kids"
+              label="Topics"
+              active={topic}
+              items={TOPICS.map((id) => ({ key: id, label: KIDS_CATEGORIES[id].shortLabel, href: href({ topic: id }) }))}
+            />
+            <KidsAgeFilter active={age} hrefFor={(a) => href({ age: a })} />
+          </>
         )
       }
       count={results.length > 0 ? count : undefined}

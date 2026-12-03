@@ -87,6 +87,10 @@ export const shopOrders = pgTable(
       "shop_orders_slot_check",
       sql`${t.slot} in ('asap', 'morning', 'lunch', 'evening', 'dinner')`
     ),
+    check(
+      "shop_orders_money_check", // 0026
+      sql`${t.subtotalPaise} >= 0 and ${t.discountPaise} >= 0 and ${t.discountPaise} <= ${t.subtotalPaise} and ${t.gstPaise} >= 0 and ${t.deliveryFeePaise} >= 0 and ${t.totalPaise} >= 0`
+    ),
   ]
 );
 
@@ -112,5 +116,6 @@ export const shopOrderItems = pgTable(
     index("shop_order_items_order_idx").on(t.orderId),
     uniqueIndex("shop_order_items_order_product_idx").on(t.orderId, t.productId),
     check("shop_order_items_qty_check", sql`${t.qty} > 0`),
+    check("shop_order_items_money_check", sql`${t.unitPricePaise} >= 0 and ${t.lineTotalPaise} = ${t.unitPricePaise} * ${t.qty}`), // 0026
   ]
 );

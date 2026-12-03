@@ -2,12 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { consumers, storeCategories, storeOrders, storePayments, storeProducts, storeSettings, storeStockMovements } from "@/db/schema";
 import { requireAdmin, requireUser } from "@/lib/auth/session";
 import { createRazorpayOrder, razorpayKeyId, verifyCheckoutSignature } from "@/lib/razorpay";
-import { STORE_PAYMENT_HOLD_MINUTES, storeSlug } from "@/core/store";
+import { STORE_OPEN_STATUSES, STORE_PAYMENT_HOLD_MINUTES, storeSlug } from "@/core/store";
 import { loadProfile } from "@/features/consumer/household";
 import { writeStoreAudit } from "./audit";
 import { setStockAlertCore, setWishlistCore, submitStoreReviewCore } from "./engagement";
@@ -36,6 +36,8 @@ import type { StoreActionResult, StoreBagQuote, StoreCheckoutOptions, StoreOrder
 
 const SHOP = "/app/kids/shop";
 const ADMIN = "/seller-portal"; // the store back office lives here, not under /admin
+/** Unpaid store orders (COD or awaiting online payment) one account may hold at once. */
+const MAX_OPEN_UNPAID_STORE_ORDERS = 5;
 
 function fail(error: string) {
   return { ok: false as const, error };
@@ -101,6 +103,25 @@ export async function placeStoreOrder(
 
   // Online orders hold stock until paid: don't take one when Razorpay is not configured.
   if (data.paymentMode === "online" && !razorpayKeyId()) return fail("Online payment is not available right now. Choose pay on delivery.");
+
+  // Unpaid orders hold stock (COD until delivery, online until the payment window
+  // ends), so one account can't lock up the shelf. A retry of the same order is
+  // not counted: placeStoreOrderTx returns the existing one for its clientKey.
+  const [held] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(storeOrders)
+    .where(
+      and(
+        eq(storeOrders.userId, user.id),
+        ne(storeOrders.clientKey, data.clientKey),
+        ne(storeOrders.paymentStatus, "paid"),
+        inArray(storeOrders.status, ["awaiting_payment", ...STORE_OPEN_STATUSES])
+      )
+    );
+  if ((held?.n ?? 0) >= MAX_OPEN_UNPAID_STORE_ORDERS) {
+    return fail(`You already have ${MAX_OPEN_UNPAID_STORE_ORDERS} unpaid orders on the way. Wait for one to arrive, or cancel one first.`);
+  }
+
   const result = await placeStoreOrderTx(db, {
     userId: user.id,
     clientKey: data.clientKey,

@@ -76,7 +76,7 @@ export function AdminOrdersList({ orders }: { orders: AdminOrderRow[] }) {
       <div className="flex justify-end">
         <ExportButton
           filename="ruxs-orders"
-          title="Export Orders"
+          title="Export this page"
           getData={getExportData}
         />
       </div>

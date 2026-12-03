@@ -1,5 +1,5 @@
 import { requireVendorModule } from "@/lib/auth/session";
-import { todayIST } from "@/core/time";
+import { addDaysIST, todayIST } from "@/core/time";
 import { getVendorBills } from "@/features/billing/queries";
 import { GenerateBillsButton } from "@/features/billing/components/generate-bills-button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,8 +14,11 @@ export default async function BillsPage({
   params: Promise<{ vendor: string }>;
 }) {
   const { vendor: slug } = await params;
-  await requireVendorModule(slug, "bills", ["owner", "staff"]);
-  const currentPeriod = todayIST().substring(0, 7);
+  const access = await requireVendorModule(slug, "bills", ["owner", "staff"]);
+  const today = todayIST();
+  const currentPeriod = today.substring(0, 7);
+  // Suggest last month: this month's bill would be partial and blocks the full one.
+  const lastPeriod = addDaysIST(`${currentPeriod}-01`, -1).substring(0, 7);
 
   const bills = await getVendorBills(slug);
 
@@ -24,15 +27,14 @@ export default async function BillsPage({
       <PageHeader
         title="Bills & khata"
         description="Monthly itemised bills, worked out from each household's khata."
-        action={<GenerateBillsButton slug={slug} defaultPeriod={currentPeriod} />}
+        action={access.role === "owner" ? <GenerateBillsButton slug={slug} defaultPeriod={lastPeriod} currentPeriod={currentPeriod} /> : undefined}
       />
 
       {bills.length === 0 ? (
         <EmptyState
           title="No bills generated yet"
-          description="Bills are generated automatically on the 1st at 10:00 IST, or you can generate them now."
+          description="Bills are made automatically on the 1st at 10:00 IST. Owners can use Generate bills above to make them now."
           icon="bill"
-          action={<GenerateBillsButton slug={slug} defaultPeriod={currentPeriod} />}
         />
       ) : (
         <ul className="space-y-3">

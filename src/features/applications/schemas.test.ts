@@ -5,7 +5,7 @@ const base = { businessName: "Rahul Dance Academy", ownerName: "Rahul", phone: "
 
 describe("applicationSchema", () => {
   it("normalises Indian mobile formats", () => {
-    for (const phone of ["9876543210", "09876543210", "+91 98765 43210", "98765-43210"]) {
+    for (const phone of ["9876543210", "09876543210", "+91 98765 43210", "98765-43210", "91 98765 43210", "919876543210"]) {
       expect(applicationSchema.parse({ ...base, phone }).phone).toBe("+919876543210");
     }
   });

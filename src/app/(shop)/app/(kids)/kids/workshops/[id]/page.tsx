@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const data = await getKidsWorkshopById(id);
   if (!data) return { title: "Workshop not found" };
   return {
-    title: `${data.workshop.title} · RUXs Kids`,
+    title: data.workshop.title,
     description: data.workshop.description ?? `Reserve a seat for ${data.workshop.title} by ${data.vendor.name} on RUXs Kids.`,
   };
 }

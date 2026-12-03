@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const data = await getKidsProviderBySlug(slug);
   if (!data) return { title: "Provider not found" };
   return {
-    title: `${data.vendor.name} · RUXs Kids`,
+    title: data.vendor.name,
     description: data.profile?.headline ?? `Kids classes and workshops by ${data.vendor.name} in ${data.vendor.area}.`,
   };
 }

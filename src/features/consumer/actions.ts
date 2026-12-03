@@ -4,7 +4,7 @@ import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { LOCATION_COOKIE, SEARCH_RADIUS_COOKIE } from "@/lib/location";
-import { and, eq, inArray, isNull, or, gte } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, gte, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   consumers,
@@ -41,6 +41,9 @@ import {
 } from "./schemas";
 import { APP_URL } from "@/lib/app-url";
 
+
+/** Open, unpaid orders one household may hold at one store at a time. */
+const MAX_OPEN_UNPAID_ORDERS_PER_STORE = 5;
 
 function fail(error: string) {
   return { ok: false as const, error };
@@ -162,6 +165,24 @@ export async function placeOrder(input: unknown) {
   if (!vendor.acceptingOrders) return fail(`${vendor.name} is not taking orders right now`);
   const outOfArea = await deliveryCheck(vendor, profile);
   if (outOfArea) return fail(outOfArea);
+
+  // Pay-later orders cost the store real work before any money moves, so one
+  // household can only keep a few open at one store (stops fake-order spam).
+  // Unpaid online orders never reach the store, so they are not counted.
+  const [open] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(shopOrders)
+    .where(
+      and(
+        eq(shopOrders.userId, user.id),
+        eq(shopOrders.vendorId, vendor.id),
+        ne(shopOrders.paymentStatus, "paid"),
+        inArray(shopOrders.status, ["placed", "accepted", "out_for_delivery"])
+      )
+    );
+  if ((open?.n ?? 0) >= MAX_OPEN_UNPAID_ORDERS_PER_STORE) {
+    return fail(`You already have ${MAX_OPEN_UNPAID_ORDERS_PER_STORE} open orders at ${vendor.name}. Wait for one to be delivered, or cancel one first.`);
+  }
 
   // Prices always come from the database, never from the cart.
   const ids = data.items.map((i) => i.productId);

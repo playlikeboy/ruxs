@@ -115,5 +115,6 @@ export const bookings = pgTable(
     check("bookings_status_check", sql`${t.status} in ('held', 'confirmed', 'done', 'no_show', 'cancelled')`),
     check("bookings_payment_mode_check", sql`${t.paymentMode} in ('online', 'pay_at_session')`),
     check("bookings_payment_status_check", sql`${t.paymentStatus} in ('unpaid', 'paid', 'refund_due', 'refunded')`),
+    check("bookings_price_check", sql`${t.pricePaise} >= 0`), // 0026
   ]
 );

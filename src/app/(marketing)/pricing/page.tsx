@@ -2,7 +2,7 @@ import { UiIcon } from "@/components/ui/app-icon";
 import { ArrowRight } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
 import Link from "next/link";
-import { buildMetadata, breadcrumbsJsonLd } from "@/lib/seo";
+import { buildMetadata, breadcrumbsJsonLd, jsonLdHtml } from "@/lib/seo";
 
 export const metadata = buildMetadata({
   title: "How Service Pricing Works",
@@ -17,7 +17,7 @@ export default function PricingPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify([
+          __html: jsonLdHtml([
             breadcrumbsJsonLd([
               { name: "Home", path: "/" },
               { name: "How Pricing Works", path: "/pricing" },
@@ -55,13 +55,13 @@ export default function PricingPage() {
         <article className="rounded-[16px] border border-line bg-surface p-5">
           <UiIcon name="cap" className="h-6 w-6 text-accent" />
           <h2 className="mt-4 text-base font-semibold text-ink">Kids classes &amp; RUXs Store</h2>
-          <p className="mt-2 text-sm leading-6 text-muted">Class providers set their own session, pass and workshop prices. The RUXs Store sets its own prices for the kits and supplies it sells, delivering in Ranchi for now.</p>
+          <p className="mt-2 text-sm leading-6 text-muted">Class providers set their own session, pass and workshop prices. The RUXs Store sets its own prices for the kits and supplies it sells and ships across India.</p>
         </article>
       </section>
       <section className="rounded-card border border-line bg-surface p-6 sm:p-8">
         <h2 className="text-xl font-semibold text-ink">Before choosing a service</h2>
         <p className="mt-3 text-sm leading-7 text-muted">
-          Check the selected merchant&apos;s current price, service area, schedule, any deposit and cancellation rules. Availability and actual offers are merchant-specific. Public marketplace listings and checkout are still being expanded, so this page is a pricing explainer—not a list of live offers or a promise that every service can be ordered online today.
+          Check the selected merchant&apos;s current price, service area, schedule, any deposit and cancellation rules. Availability and actual offers are merchant-specific. Local services are starting in Ranchi and grow neighbourhood by neighbourhood, so this page is a pricing explainer, not a list of live offers or a promise that every service is available where you live.
         </p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <ButtonLink href="/for/kids" className="px-5">

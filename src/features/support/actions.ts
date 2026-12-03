@@ -2,7 +2,7 @@
 
 import crypto from "crypto";
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { bookings, customers, shopOrders, subscriptions, supportTickets, vendorReviews, vendors } from "@/db/schema";
 import { isUserAdmin, requireUser, requireVendorAccess } from "@/lib/auth/session";
@@ -11,6 +11,9 @@ import { todayIST } from "@/core/time";
 import { formatTicketNumber, suggestTicketPriority, TICKET_CATEGORIES, type TicketCategory } from "@/core/tickets";
 import { renderEmailHtml, sendEmail } from "@/features/notifications/service";
 import { raiseTicketSchema, updateTicketSchema } from "./schemas";
+
+/** Tickets one household may raise in 24 hours. */
+const MAX_TICKETS_PER_DAY = 10;
 
 function fail(error: string) {
   return { ok: false as const, error };
@@ -24,6 +27,16 @@ export async function raiseTicket(input: unknown) {
 
   const user = await requireUser();
   const db = getDb();
+
+  // Each ticket emails the household and lands in the admin queue: cap the flood.
+  const [recent] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(supportTickets)
+    .where(and(eq(supportTickets.userId, user.id), gt(supportTickets.createdAt, new Date(Date.now() - 24 * 3600_000))));
+  if ((recent?.n ?? 0) >= MAX_TICKETS_PER_DAY) {
+    return fail("You've raised a lot of requests today. We'll get back to you on those first.");
+  }
+
   const profile = await loadProfile(user.id);
 
   const data = parsed.data;

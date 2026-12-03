@@ -3,7 +3,10 @@
 import { UiIcon } from "@/components/ui/app-icon";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { buttonClass } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/field";
 import { markPaid } from "@/features/ledger/actions";
 
 export function MarkPaidDialog({
@@ -19,16 +22,19 @@ export function MarkPaidDialog({
   billNumber: string;
   closingPaise: number;
 }) {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [amountRupees, setAmountRupees] = useState((closingPaise / 100).toString());
   const [notes, setNotes] = useState("");
+  // Same id on a retry of this payment, a new one after it is recorded.
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const val = parseFloat(amountRupees);
     if (isNaN(val) || val <= 0) {
-      toast.error("Please enter a valid payment amount");
+      toast.error("Enter the amount you received");
       return;
     }
 
@@ -38,6 +44,7 @@ export function MarkPaidDialog({
         invoiceId,
         amountRupees: val,
         notes: notes.trim() || undefined,
+        requestId,
       });
 
       if (!res.ok) {
@@ -46,6 +53,9 @@ export function MarkPaidDialog({
       } else {
         toast.success(`Payment recorded for ${billNumber}`);
         setIsOpen(false);
+        setNotes("");
+        setRequestId(crypto.randomUUID());
+        router.refresh();
       }
     });
   };
@@ -55,9 +65,9 @@ export function MarkPaidDialog({
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="px-2.5 py-1.5 bg-good text-white text-xs font-semibold rounded-[8px] hover:opacity-90 active:scale-95 transition-all shadow-xs"
+        className={buttonClass("secondary", "sm")}
       >
-        Mark Paid
+        Record payment
       </button>
 
       {isOpen && (
@@ -75,7 +85,7 @@ export function MarkPaidDialog({
           >
             <div className="flex items-start justify-between">
               <div>
-                <h3 id={`paytitle-${invoiceId}`} className="text-base font-semibold text-ink">Record Payment</h3>
+                <h3 id={`paytitle-${invoiceId}`} className="text-base font-semibold text-ink">Record payment</h3>
                 <p className="text-xs text-muted">
                   {billNumber} • {customerName}
                 </p>
@@ -84,21 +94,15 @@ export function MarkPaidDialog({
                 type="button"
                 onClick={() => setIsOpen(false)}
                 aria-label="Close"
-                className="text-muted hover:text-ink text-sm p-1"
+                className="-m-2 flex h-11 w-11 items-center justify-center rounded-control text-muted hover:text-ink"
               >
                 <UiIcon name="close" />
               </button>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label
-                  htmlFor={`payamt-${invoiceId}`}
-                  className="block text-xs font-medium text-ink mb-1"
-                >
-                  Amount Received (₹)
-                </label>
-                <input
+              <Field label="Amount received (₹)" htmlFor={`payamt-${invoiceId}`} hint={`Due on this bill: ₹${(closingPaise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`}>
+                <Input
                   id={`payamt-${invoiceId}`}
                   type="number"
                   inputMode="decimal"
@@ -108,42 +112,35 @@ export function MarkPaidDialog({
                   autoFocus
                   value={amountRupees}
                   onChange={(e) => setAmountRupees(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-surface border border-line rounded-[10px] text-ink focus:outline-hidden focus:ring-2 focus:ring-accent tabular-nums font-mono"
+                  className="tabular-nums"
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label
-                  htmlFor={`paynotes-${invoiceId}`}
-                  className="block text-xs font-medium text-ink mb-1"
-                >
-                  Payment Reference / Mode (Optional)
-                </label>
-                <input
+              <Field label="Reference or mode (optional)" htmlFor={`paynotes-${invoiceId}`}>
+                <Input
                   id={`paynotes-${invoiceId}`}
                   type="text"
-                  placeholder="e.g. Google Pay / Cash / UPI"
+                  placeholder="Cash, UPI ref…"
                   value={notes}
                   maxLength={200}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-surface border border-line rounded-[10px] text-ink focus:outline-hidden focus:ring-2 focus:ring-accent"
                 />
-              </div>
+              </Field>
 
               <div className="flex items-center gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
-                  className="flex-1 py-2.5 px-3 bg-bg text-muted text-xs font-medium rounded-[10px] border border-line hover:text-ink"
+                  className={buttonClass("secondary", "md", "flex-1")}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isPending}
-                  className="flex-1 py-2.5 px-3 bg-good text-white text-xs font-semibold rounded-[10px] hover:opacity-90 active:scale-98 transition-all disabled:opacity-50"
+                  className={buttonClass("primary", "md", "flex-1")}
                 >
-                  {isPending ? "Recording..." : "Confirm Payment"}
+                  {isPending ? "Recording…" : "Record payment"}
                 </button>
               </div>
             </form>

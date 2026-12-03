@@ -21,7 +21,6 @@ import { BigCount } from "@/features/orders/components/big-count";
 import { ProviderToday } from "@/features/bookings/components/provider-today";
 import { WaterCanHub } from "@/features/assets/components/water-can-hub";
 import { TiffinKitchenPrep } from "@/features/orders/components/tiffin-kitchen-prep";
-import { WeeklyMenuSchedule } from "@/features/orders/components/weekly-menu-schedule";
 import { ButtonLink } from "@/components/ui/button";
 
 export const metadata = { title: "Today" };
@@ -31,6 +30,14 @@ const CHANGE_LABEL: Record<string, { text: (qty: number) => string; tone: string
   extra: { text: (q) => `+${q} extra`, tone: "bg-mint text-good" },
   qty: { text: (q) => `Qty ${q}`, tone: "bg-butter text-warn" },
 };
+
+/** A KPI tile links to its tool only when this role may open it. */
+function KpiTile({ href, className, children }: { href: string | null; className: string; children: React.ReactNode }) {
+  return href ? <Link href={href} className={className}>{children}</Link> : <div className={className}>{children}</div>;
+}
+
+// Who made the change, in words a kitchen understands.
+const SOURCE_LABEL: Record<string, string> = { link: "by the household", vendor: "by your team", pause: "plan paused" };
 
 export default async function TodayPage({ params }: { params: Promise<{ vendor: string }> }) {
   const { vendor: slug } = await params;
@@ -78,6 +85,7 @@ export default async function TodayPage({ params }: { params: Promise<{ vendor: 
   }
   const delivered = Array.from(deliveredByProduct.values()).reduce((s, n) => s + n, 0);
   const isDriver = access.role === "driver";
+  const isOwner = access.role === "owner";
   const activePlans = Array.from(planCounts.values()).reduce((s, n) => s + n, 0);
   const menuItems = products.filter((p) => !p.archivedAt).length;
   const base = `/merchant-panel/${slug}`;
@@ -104,7 +112,8 @@ export default async function TodayPage({ params }: { params: Promise<{ vendor: 
       label: hasPlans ? "Active plans" : "Catalogue items",
       value: String(hasPlans ? activePlans : menuItems),
       sub: hasPlans ? `${menuItems} catalogue items` : "Live in the app",
-      href: hasPlans ? `${base}/subscriptions` : `${base}/products`,
+      // Plans are desk work and the catalogue is owner-only; others get a plain tile, not a 404.
+      href: hasPlans ? (isDriver ? null : `${base}/subscriptions`) : isOwner ? `${base}/products` : null,
       icon: hasPlans ? Repeat : UtensilsCrossed,
     },
     ...(balance
@@ -179,18 +188,14 @@ export default async function TodayPage({ params }: { params: Promise<{ vendor: 
         {kpis.map((k) => {
           const Icon = k.icon;
           return (
-            <Link
-              key={k.label}
-              href={k.href}
-              className={"group min-w-0 rounded-card border bg-surface p-4 transition-colors hover:border-ink/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " + ("hot" in k && k.hot ? "border-accent/40" : "border-line")}
-            >
+            <KpiTile key={k.label} href={k.href} className={"group min-w-0 rounded-card border bg-surface p-4 transition-colors hover:border-ink/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " + ("hot" in k && k.hot ? "border-accent/40" : "border-line")}>
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-medium text-muted">{k.label}</p>
                 <Icon className="h-4 w-4 shrink-0 text-muted group-hover:text-ink" aria-hidden="true" />
               </div>
               <p className="mt-2 break-words text-2xl font-bold tabular-nums text-ink sm:text-3xl">{k.value}</p>
               <p className="mt-0.5 text-xs text-muted">{k.sub}</p>
-            </Link>
+            </KpiTile>
           );
         })}
       </div>
@@ -210,7 +215,7 @@ export default async function TodayPage({ params }: { params: Promise<{ vendor: 
         />
       )}
 
-      {/* Differentiated Component: Tiffin Kitchen Prep Sheet & Rotating Weekly Menu */}
+      {/* Differentiated Component: Tiffin Kitchen Prep Sheet */}
       {isTiffin && (
         <div className="space-y-4">
           <TiffinKitchenPrep
@@ -219,7 +224,6 @@ export default async function TodayPage({ params }: { params: Promise<{ vendor: 
             confirmedProducts={confirmedProducts}
             skipsToday={skipsToday}
           />
-          <WeeklyMenuSchedule />
         </div>
       )}
 
@@ -235,7 +239,7 @@ export default async function TodayPage({ params }: { params: Promise<{ vendor: 
           <div className="rounded-card border border-line bg-surface p-8 text-center">
             <p className="font-semibold text-ink">Nothing to deliver today</p>
             <p className="mt-1 text-sm text-muted">Counts appear here for items with active plans. Households subscribe from your store page.</p>
-            <ButtonLink href={`${base}/products`} variant="secondary" className="mt-4">Manage items</ButtonLink>
+            {isOwner && <ButtonLink href={`${base}/products`} variant="secondary" className="mt-4">Manage items</ButtonLink>}
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -274,7 +278,7 @@ export default async function TodayPage({ params }: { params: Promise<{ vendor: 
                         {customer.name} <span className="text-xs font-normal text-muted">· {customer.flat}{customer.tower !== "-" ? `, ${customer.tower}` : ""}</span>
                       </p>
                       <p className="truncate text-xs text-muted">
-                        {product.name} · via {change.source}
+                        {product.name} · {SOURCE_LABEL[change.source] ?? change.source}
                         {change.isLate && <span className="ml-1 font-medium text-bad">· late</span>}
                       </p>
                     </div>
@@ -296,7 +300,7 @@ export default async function TodayPage({ params }: { params: Promise<{ vendor: 
               { module: "earnings" as const, label: "Earnings", href: `${base}/earnings`, icon: Wallet },
             ]
               // Money and analytics are desk tools; drivers would only hit a 404.
-              .filter((s) => canUseModule(type, s.module) && !(isDriver && (s.module === "earnings" || s.module === "analytics")))
+              .filter((s) => canUseModule(type, s.module) && !(isDriver && (s.module === "earnings" || s.module === "analytics")) && (s.module !== "products" || isOwner))
               .map((s) => {
               const Icon = s.icon;
               return (

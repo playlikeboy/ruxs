@@ -235,13 +235,14 @@ async function collectionRails(visibleIds: Set<string> | null, perRail: number, 
     list.push(l.p);
     byCol.set(l.collectionId, list);
   }
-  const rails: StoreCollectionRail[] = [];
-  for (const c of cols) {
-    const rows = filterAge(byCol.get(c.id) ?? [], age).slice(0, perRail);
-    if (rows.length === 0) continue;
-    rails.push({ id: c.id, slug: c.slug, title: c.title, subtitle: c.subtitle, image: c.image, products: await toCards(rows) });
-  }
-  return rails;
+  const picked = cols
+    .map((c) => ({ c, rows: filterAge(byCol.get(c.id) ?? [], age).slice(0, perRail) }))
+    .filter((r) => r.rows.length > 0);
+  if (picked.length === 0) return [];
+  // One ratings query for every rail, not one per collection.
+  const unique = [...new Map(picked.flatMap((r) => r.rows).map((p) => [p.id, p])).values()];
+  const cardById = new Map((await toCards(unique)).map((card, i) => [unique[i]!.id, card]));
+  return picked.map(({ c, rows }) => ({ id: c.id, slug: c.slug, title: c.title, subtitle: c.subtitle, image: c.image, products: rows.map((p) => cardById.get(p.id)!) }));
 }
 
 /** /app/kids/shop: curated rails, featured strip, category chips, new arrivals and the (age-filtered) grid. */

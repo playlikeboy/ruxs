@@ -92,7 +92,6 @@ export function Bag({
   );
 }
 
-/** Radio chips for a short single choice (delivery slot). Real radios, so arrow keys work. */
 /** "Morning (7–10 am)" -> { title: "Morning", sub: "7–10 am" }. */
 function slotParts(label: string): { title: string; sub?: string } {
   const m = /^(.*?)\s*\((.*)\)$/.exec(label);

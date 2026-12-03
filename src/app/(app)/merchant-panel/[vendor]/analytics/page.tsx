@@ -5,6 +5,9 @@ import { PageHeader } from "@/components/ui/card";
 
 export const metadata = { title: "Analytics" };
 
+const dayFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+const fmtDay = (d: string) => dayFmt.format(new Date(`${d}T00:00:00Z`));
+
 export default async function AnalyticsPage({
   params,
 }: {
@@ -31,7 +34,7 @@ export default async function AnalyticsPage({
     <div className="space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Analytics"
-        description={`Orders from ${data.fromDate} to ${data.toDate}. Value uses the price each delivered order was placed at, not payments received.`}
+        description={`Plan deliveries from ${fmtDay(data.fromDate)} to ${fmtDay(data.toDate)}. Value uses the price each delivered order was placed at, not payments received.`}
       />
 
       <section aria-label="Last 30 days" className="grid grid-cols-2 gap-3 xl:grid-cols-4">

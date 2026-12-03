@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Fredoka } from "next/font/google";
 import { ArrowRight, ArrowUpRight, CalendarDays, GraduationCap, Package, ShoppingBag, type LucideIcon } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
-import { buildMetadata, breadcrumbsJsonLd } from "@/lib/seo";
+import { buildMetadata, breadcrumbsJsonLd, jsonLdHtml } from "@/lib/seo";
 
 const fredoka = Fredoka({ subsets: ["latin"], variable: "--font-fredoka", weight: ["500", "600"] });
 
@@ -38,7 +38,7 @@ const zone: { icon: LucideIcon; name: string; detail: string; href: string; tint
   {
     icon: ShoppingBag,
     name: "RUXs Store",
-    detail: "Our own shop: DIY and craft kits, robotics and electronics, science and lab kits, art and painting supplies, puzzles. Delivering in Ranchi for now.",
+    detail: "Our own shop: DIY and craft kits, robotics and electronics, science and lab kits, art and painting supplies, puzzles. Shipped across India by RUXs.",
     href: "/app/kids/shop",
     tint: "bg-kids-peach",
   },
@@ -56,7 +56,7 @@ export default function ForKidsPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify([
+          __html: jsonLdHtml([
             breadcrumbsJsonLd([
               { name: "Home", path: "/" },
               { name: "Kids' classes, workshops & kits", path: "/for/kids" },

@@ -62,3 +62,10 @@ describe("server action boundary", () => {
     expect(hits).toEqual([]);
   });
 });
+
+describe("inline JSON-LD", () => {
+  it("is written with jsonLdHtml, never raw JSON.stringify", () => {
+    const raw = [...new Glob("src/**/*.tsx").scanSync(".")].filter((f) => /__html:\s*JSON\.stringify\(/.test(readFileSync(f, "utf8")));
+    expect(raw).toEqual([]);
+  });
+});

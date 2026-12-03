@@ -9,7 +9,7 @@ import { CardGrid } from "@/components/app-ui/media-card";
 import { AppEmptyState } from "@/components/app-ui/empty-state";
 import { AppButtonLink } from "@/components/app-ui/button";
 
-export const metadata: Metadata = { title: "Wishlist · RUXs Store" };
+export const metadata: Metadata = { title: "Wishlist" };
 
 /** Saved products: Catalog (kids) grid, each tile with its heart; sold-out ones offer "Notify me". */
 export default async function StoreWishlistPage() {

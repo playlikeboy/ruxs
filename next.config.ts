@@ -7,6 +7,8 @@ const hexclaveApi = process.env.NEXT_PUBLIC_HEXCLAVE_API_URL ?? "https://api.hex
 const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   { key: "X-Content-Type-Options", value: "nosniff" },
+  // Older browsers ignore CSP frame-ancestors; this keeps clickjacking out for them too.
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
   {
@@ -22,6 +24,7 @@ const securityHeaders = [
       "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
       "frame-ancestors 'self'",
       "base-uri 'self'",
+      "object-src 'none'",
       "form-action 'self' https://*.hexclave.com https://api.razorpay.com",
       "worker-src 'self' blob:",
     ].join("; "),

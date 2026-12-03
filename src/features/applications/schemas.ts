@@ -1,10 +1,11 @@
 import { z } from "zod";
 
-/** Accepts 98765 43210, 09876543210 or +91 98765 43210 and stores +919876543210. */
+/** Accepts 98765 43210, 09876543210, 91 98765 43210 or +91 98765 43210 and stores +919876543210. */
 const indianMobile = z
   .string()
   .trim()
-  .transform((v) => v.replace(/[\s-]/g, "").replace(/^0/, "").replace(/^(?!\+91)/, "+91"))
+  // "91 98765 43210" (country code typed without +) is common too.
+  .transform((v) => v.replace(/[\s-]/g, "").replace(/^0/, "").replace(/^91(?=[6-9]\d{9}$)/, "").replace(/^(?!\+91)/, "+91"))
   .pipe(z.string().regex(/^\+91[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number"));
 
 export const applicationSchema = z.object({

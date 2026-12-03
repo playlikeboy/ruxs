@@ -3,7 +3,7 @@
 import { notifyAfter, notifyVendorAfter } from "@/features/notifications/dispatch";
 import crypto from "crypto";
 import { revalidatePath } from "next/cache";
-import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { availabilityBlocks, availabilityRules, bookings, categories, services, vendors } from "@/db/schema";
 import { requireUser, requireVendorAccess } from "@/lib/auth/session";
@@ -27,6 +27,8 @@ import {
 } from "./schemas";
 
 const HOLD_MINUTES = 15;
+/** Upcoming unpaid sessions one household may hold with one provider. */
+const MAX_UNPAID_UPCOMING_BOOKINGS = 3;
 
 function fail(error: string) {
   return { ok: false as const, error };
@@ -60,6 +62,25 @@ export async function bookSession(input: unknown) {
   const { service, vendor } = found;
   if (!vendor.acceptingOrders) return fail(`${vendor.name} is not taking bookings right now`);
   if (!service.modes.includes(data.mode)) return fail("Pick a session type this service offers");
+
+  // Unpaid upcoming sessions block the provider's calendar for everyone else, so
+  // one household can only hold a few at a time with one provider.
+  const holdNow = new Date();
+  const [unpaid] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.userId, user.id),
+        eq(bookings.vendorId, vendor.id),
+        ne(bookings.paymentStatus, "paid"),
+        gt(bookings.startsAt, holdNow),
+        or(eq(bookings.status, "confirmed"), and(eq(bookings.status, "held"), gt(bookings.heldUntil, holdNow)))
+      )
+    );
+  if ((unpaid?.n ?? 0) >= MAX_UNPAID_UPCOMING_BOOKINGS) {
+    return fail(`You already have ${MAX_UNPAID_UPCOMING_BOOKINGS} upcoming unpaid sessions with ${vendor.name}. Pay for or cancel one first.`);
+  }
   if (data.mode === "home") {
     const outOfArea = await deliveryCheck(vendor, profile);
     if (outOfArea) {
@@ -86,24 +107,23 @@ export async function bookSession(input: unknown) {
         .where(and(eq(bookings.vendorId, vendor.id), eq(bookings.status, "held"), lt(bookings.heldUntil, now)));
 
       // Re-check the slot against the provider's hours, time off and live bookings.
-      const [rules, blocks, taken] = await Promise.all([
-        tx.select().from(availabilityRules).where(eq(availabilityRules.vendorId, vendor.id)),
-        tx
-          .select({ startsAt: availabilityBlocks.startsAt, endsAt: availabilityBlocks.endsAt })
-          .from(availabilityBlocks)
-          .where(and(eq(availabilityBlocks.vendorId, vendor.id), lt(availabilityBlocks.startsAt, endsAt), gt(availabilityBlocks.endsAt, startsAt))),
-        tx
-          .select({ startsAt: bookings.startsAt, endsAt: bookings.endsAt })
-          .from(bookings)
-          .where(
-            and(
-              eq(bookings.vendorId, vendor.id),
-              or(eq(bookings.status, "confirmed"), and(eq(bookings.status, "held"), gt(bookings.heldUntil, now))),
-              lt(bookings.startsAt, endsAt),
-              gt(bookings.endsAt, startsAt)
-            )
-          ),
-      ]);
+      // One connection per transaction: run these in turn (pg queues overlapping queries on one client and pg@9 drops that).
+      const rules = await tx.select().from(availabilityRules).where(eq(availabilityRules.vendorId, vendor.id));
+      const blocks = await tx
+        .select({ startsAt: availabilityBlocks.startsAt, endsAt: availabilityBlocks.endsAt })
+        .from(availabilityBlocks)
+        .where(and(eq(availabilityBlocks.vendorId, vendor.id), lt(availabilityBlocks.startsAt, endsAt), gt(availabilityBlocks.endsAt, startsAt)));
+      const taken = await tx
+        .select({ startsAt: bookings.startsAt, endsAt: bookings.endsAt })
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.vendorId, vendor.id),
+            or(eq(bookings.status, "confirmed"), and(eq(bookings.status, "held"), gt(bookings.heldUntil, now))),
+            lt(bookings.startsAt, endsAt),
+            gt(bookings.endsAt, startsAt)
+          )
+        );
       const free = openSlots({ date, rules, busy: [...blocks, ...taken], durationMinutes: service.durationMinutes, noticeMinutes: vendor.bookingNoticeMinutes, now });
       if (!free.some((s) => s.getTime() === startsAt.getTime())) throw new Error("SLOT_TAKEN");
 

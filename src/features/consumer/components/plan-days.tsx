@@ -26,7 +26,8 @@ export function PlanDays({ subscriptionId, days }: { subscriptionId: string; day
         toast.error(res.error);
         return;
       }
-      toast.success(kind === "skip" ? "Skipped — you won't be charged" : "Back on for that day");
+      // A skip after the cutoff changes the charge, not the count: the store's late rule may still bill it.
+      toast.success(kind === "deliver" ? "Back on for that day" : res.isLate ? "Skipped. It was after the cutoff, so the store may still charge for it." : "Skipped. You won't be charged for it.");
       router.refresh();
     });
   }

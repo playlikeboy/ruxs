@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const product = await getStoreProduct(slug);
   if (!product) return { title: "Product not found" };
   return {
-    title: `${product.name} · RUXs Store`,
+    title: product.name,
     description: product.tagline || `${product.name} for ages ${product.ageLabel}, from the RUXs Store.`,
   };
 }

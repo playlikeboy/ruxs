@@ -15,7 +15,7 @@ export async function addAdjustment(input: unknown) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
-  const { slug, customerId, amountRupees, notes } = parsed.data;
+  const { slug, customerId, amountRupees, notes, requestId } = parsed.data;
   const access = await requireVendorAccess(slug, ["owner", "staff"]);
   const db = getDb();
 
@@ -35,17 +35,22 @@ export async function addAdjustment(input: unknown) {
       return { ok: false, error: "Customer not found" };
     }
 
-    const key = adjustmentKey(crypto.randomUUID());
+    // Scoped to this vendor so a client-chosen id can never collide with another store's entry.
+    const key = adjustmentKey(`${access.vendorId}:${requestId ?? crypto.randomUUID()}`);
 
-    await db.insert(ledgerEntries).values({
-      vendorId: access.vendorId,
-      customerId,
-      type: "adjustment",
-      amountPaise,
-      notes,
-      idempotencyKey: key,
-      createdBy: access.user.id,
-    });
+    // A replayed submit hits the same key and writes nothing.
+    await db
+      .insert(ledgerEntries)
+      .values({
+        vendorId: access.vendorId,
+        customerId,
+        type: "adjustment",
+        amountPaise,
+        notes,
+        idempotencyKey: key,
+        createdBy: access.user.id,
+      })
+      .onConflictDoNothing({ target: ledgerEntries.idempotencyKey });
 
     revalidatePath(`/merchant-panel/${slug}/customers/${customerId}`);
     revalidatePath(`/merchant-panel/${slug}/bills`);
@@ -62,7 +67,7 @@ export async function markPaid(input: unknown) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
-  const { slug, invoiceId, amountRupees, notes } = parsed.data;
+  const { slug, invoiceId, amountRupees, notes, requestId } = parsed.data;
   const access = await requireVendorAccess(slug, ["owner", "staff"]);
   const db = getDb();
 
@@ -91,17 +96,23 @@ export async function markPaid(input: unknown) {
       }
 
       // 2. Insert payment into ledger (negative amount reduces balance)
-      const payKey = paymentKey(invoice.id, crypto.randomUUID());
-      await tx.insert(ledgerEntries).values({
-        vendorId: access.vendorId,
-        customerId: invoice.customerId,
-        invoiceId: invoice.id,
-        type: "payment",
-        amountPaise: -amountPaise,
-        notes: notes || `Payment received for ${invoice.number}`,
-        idempotencyKey: payKey,
-        createdBy: access.user.id,
-      });
+      const payKey = paymentKey(invoice.id, requestId ?? crypto.randomUUID());
+      const [written] = await tx
+        .insert(ledgerEntries)
+        .values({
+          vendorId: access.vendorId,
+          customerId: invoice.customerId,
+          invoiceId: invoice.id,
+          type: "payment",
+          amountPaise: -amountPaise,
+          notes: notes || `Payment received for ${invoice.number}`,
+          idempotencyKey: payKey,
+          createdBy: access.user.id,
+        })
+        .onConflictDoNothing({ target: ledgerEntries.idempotencyKey })
+        .returning({ id: ledgerEntries.id });
+      // Same request seen before: the payment and the bill update already happened.
+      if (!written) return { ok: true };
 
       // 3. Update invoice payment total and status
       const updatedPayments = invoice.paymentsPaise + amountPaise;

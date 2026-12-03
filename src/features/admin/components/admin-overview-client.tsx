@@ -35,15 +35,15 @@ const CATEGORY_META: Record<
   string,
   { label: string; icon: React.ComponentType<{ className?: string }> }
 > = {
-  tiffin: { label: "Tiffin Services", icon: UtensilsCrossed },
-  water: { label: "Water Delivery", icon: Droplet },
-  milk: { label: "Dairy & Milk", icon: Milk },
-  fitness: { label: "Gym Trainers", icon: Dumbbell },
+  tiffin: { label: "Tiffin", icon: UtensilsCrossed },
+  water: { label: "Water", icon: Droplet },
+  milk: { label: "Milk & dairy", icon: Milk },
+  fitness: { label: "Fitness trainers", icon: Dumbbell },
   physio: { label: "Physiotherapy", icon: Stethoscope },
-  mehndi: { label: "Mehndi Artists", icon: Sparkles },
+  mehndi: { label: "Mehndi artists", icon: Sparkles },
   kids: { label: "Kids Zone", icon: Sparkles },
-  gifts: { label: "Custom Gifts", icon: Gift },
-  other: { label: "Other Essentials", icon: HelpCircle },
+  gifts: { label: "Gifts", icon: Gift },
+  other: { label: "Other", icon: HelpCircle },
 };
 
 export function AdminOverviewClient({ data }: { data: AdminOverviewData }) {
@@ -82,7 +82,7 @@ export function AdminOverviewClient({ data }: { data: AdminOverviewData }) {
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-5">
           <div>
             <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-white/70" />
+              <TrendingUp className="h-4 w-4 text-white/70" aria-hidden="true" />
               <h2 id="gmv-title" className="text-xs font-semibold uppercase tracking-wider text-white/80">
                 30-day gross merchandise volume
               </h2>
@@ -98,7 +98,7 @@ export function AdminOverviewClient({ data }: { data: AdminOverviewData }) {
           <div className="flex items-center gap-2">
             <ExportButton
               filename="ruxs-platform-report"
-              title="Export Report"
+              title="Export report"
               getData={getExportData}
               className="border-white/20 bg-white/10 text-white hover:bg-white/20 focus-visible:outline-white"
             />
@@ -129,7 +129,7 @@ export function AdminOverviewClient({ data }: { data: AdminOverviewData }) {
         {/* Invoice Health Mini Bar */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-xs text-white/70">
           <div className="flex items-center gap-2">
-            <Receipt className="h-4 w-4 text-white/70" />
+            <Receipt className="h-4 w-4 text-white/70" aria-hidden="true" />
             <span>
               All-time collections: <strong className="font-mono text-white">{formatINR(data.invoiceStats.paidPaise)}</strong> of{" "}
               <span className="font-mono">{formatINR(data.invoiceStats.chargesPaise)}</span> invoiced
@@ -184,7 +184,7 @@ export function AdminOverviewClient({ data }: { data: AdminOverviewData }) {
               >
                 <div className="flex items-center justify-between text-muted group-hover:text-ink">
                   <span className="text-xs font-semibold truncate">{meta.label}</span>
-                  <Icon className="h-4 w-4 shrink-0 text-muted group-hover:text-accent transition-colors" />
+                  <Icon className="h-4 w-4 shrink-0 text-muted group-hover:text-accent transition-colors" aria-hidden="true" />
                 </div>
                 <p className="mt-2 font-mono text-xl font-bold tabular-nums text-ink">
                   {cat.count}

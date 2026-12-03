@@ -25,7 +25,7 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
       header={<ScreenHeader title="Book a session" subtitle={vendor.name} back={`/app/store/${slug}`} backLabel={`Back to ${vendor.name}`} />}
       notice={
         <Notice kind="info" title={`Free cancellation up to ${vendor.cancelCutoffHours} h before`}>
-          Cancel from Bookings in Account.
+          Cancel from Sessions in Account.
         </Notice>
       }
       // BookingPicker pins its own StickyActionBar (it needs the picker state); this reserves the space for it.

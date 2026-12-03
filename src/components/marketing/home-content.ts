@@ -12,7 +12,7 @@ export const kidsRail: RailItem[] = [
   { label: "Learning kits", theme: "kits", href: "/app/kids/kits" },
 ];
 
-export const kidsFacts = ["Providers reviewed by RUXs", "The teacher confirms your slot", "Pay per session"];
+export const kidsFacts = ["Providers reviewed by RUXs", "The teacher confirms your slot", "Pay at the session"];
 
 /** What the RUXs Store (RUXs's own shop) carries. Keep in step with the seeded store categories. */
 export type StoreShelfItem = { label: string; icon: "diy" | "robotics" | "science" | "art" | "puzzles" };
@@ -52,7 +52,7 @@ export const faqs = [
   {
     question: "Is RUXs available where I live?",
     answer:
-      "Classes and daily services work neighbourhood by neighbourhood. Open the app and share your location to see who serves you. If nothing shows yet, we are not in your area yet.",
+      "Classes and daily services work neighbourhood by neighbourhood, starting in Ranchi. Open the app and share your location to see who serves you. If nothing shows yet, we are not in your area yet. The RUXs Store ships across India.",
   },
   {
     question: "How are kids' providers checked?",
@@ -62,7 +62,7 @@ export const faqs = [
   {
     question: "How do I pay?",
     answer:
-      "For classes, pay the provider per session in cash or by UPI. For daily orders, pay on delivery or add them to your monthly bill and pay once. Each provider sets its own prices.",
+      "For classes, pay the provider at the session in cash or by UPI. For daily orders, pay on delivery, add them to your monthly bill, or pay online where the store offers it. RUXs Store orders can be paid online by UPI or card through Razorpay, or on delivery where available. Each provider sets its own prices.",
   },
   {
     question: "Do I need to download an app?",

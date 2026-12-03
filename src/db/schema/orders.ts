@@ -43,6 +43,7 @@ export const dayChanges = pgTable(
     index("day_changes_vendor_date_idx").on(t.vendorId, t.serviceDate),
     check("day_changes_kind_check", sql`${t.kind} in ('skip', 'extra', 'qty')`),
     check("day_changes_source_check", sql`${t.source} in ('link', 'vendor', 'pause')`),
+    check("day_changes_qty_check", sql`${t.qty} >= 0`), // 0026
   ]
 );
 
@@ -88,6 +89,8 @@ export const orders = pgTable(
       t.shift
     ),
     index("orders_vendor_customer_idx").on(t.vendorId, t.customerId),
+    index("orders_product_date_idx").on(t.productId, t.serviceDate), // 0026
+    check("orders_money_check", sql`${t.qty} >= 0 and ${t.unitPricePaise} >= 0`), // 0026
     check(
       "orders_status_check",
       sql`${t.status} in ('confirmed', 'skipped', 'late_skip', 'delivered', 'failed')`

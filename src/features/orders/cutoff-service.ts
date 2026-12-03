@@ -10,7 +10,8 @@ import { weekdayIST } from "@/core/time";
 export async function lockCutoffForProduct(
   productId: string,
   serviceDate: string,
-  database?: ReturnType<typeof getDb>
+  // A transaction works too: a late tap locks the count before it records itself.
+  database?: Pick<ReturnType<typeof getDb>, "execute">
 ) {
   const db = database ?? getDb();
   const weekday = weekdayIST(serviceDate);

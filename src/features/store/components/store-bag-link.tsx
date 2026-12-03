@@ -17,7 +17,7 @@ function defaultBack(pathname: string): string {
 
 function backLabelFor(href: string): string {
   if (href === "/app/account") return "Back to Account";
-  if (href === "/app/kids/shop/orders") return "Back to orders";
+  if (href === "/app/kids/shop/orders") return "Back to RUXs Store orders";
   if (href === "/app/kids/shop") return "Back to the store";
   return "Back";
 }

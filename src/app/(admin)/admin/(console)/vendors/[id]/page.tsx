@@ -1,4 +1,4 @@
-import { VENDOR_TYPE_INFO, toVendorType } from "@/core/vendor-types";
+import { VENDOR_TYPE_INFO, canUseModule, toVendorType } from "@/core/vendor-types";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
@@ -27,6 +27,9 @@ export default async function AdminVendorPage({ params }: { params: Promise<{ id
   if (!data) notFound();
   const { vendor, members, stats } = data;
   const balance = await computeVendorBalance(vendor.id, vendor.commissionBps);
+  const type = toVendorType(vendor.vendorType, vendor.businessType);
+  // Kids providers have their own public page; everyone else uses the store page.
+  const publicHref = canUseModule(type, "kids") ? `/app/kids/providers/${vendor.slug}` : `/app/store/${vendor.slug}`;
   const rating = summarizeRatings(reviews.filter((r) => !r.isHidden).map((r) => r.rating));
 
   return (
@@ -36,11 +39,11 @@ export default async function AdminVendorPage({ params }: { params: Promise<{ id
         <div>
           <h1 className="break-words text-2xl font-bold tracking-tight">{vendor.name}</h1>
           <p className="mt-1 text-sm text-muted">
-            {VENDOR_TYPE_INFO[toVendorType(vendor.vendorType, vendor.businessType)].label} · {vendor.area}, {vendor.city} · <span className="capitalize">{vendor.status}</span>
+            {VENDOR_TYPE_INFO[type].label} · {vendor.area}, {vendor.city} · <span className="capitalize">{vendor.status}</span>
           </p>
           <div className="mt-2 flex flex-wrap gap-4 text-sm font-semibold">
             <Link href={`/merchant-panel/${vendor.slug}/today`} className="flex items-center gap-1 text-accent hover:underline">Open merchant panel <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></Link>
-            <Link href={`/app/store/${vendor.slug}`} className="flex items-center gap-1 text-muted hover:underline">Store page <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></Link>
+            <Link href={publicHref} className="flex items-center gap-1 text-muted hover:underline">Public page <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></Link>
           </div>
         </div>
         <VendorStatusControls vendorId={vendor.id} status={vendor.status} />
@@ -55,7 +58,7 @@ export default async function AdminVendorPage({ params }: { params: Promise<{ id
                 { l: "Bookings", v: String(stats.bookings) },
               ]
             : [
-                { l: "Menu items", v: String(stats.products) },
+                { l: VENDOR_TYPE_INFO[type].nouns.catalogue, v: String(stats.products) },
                 { l: "Customers", v: String(stats.customers) },
                 { l: "App orders", v: String(stats.orders) },
               ]),
@@ -138,7 +141,7 @@ export default async function AdminVendorPage({ params }: { params: Promise<{ id
                 ))}
               </ul>
             )}
-            <p className="mt-3 text-xs text-muted">Owners invite staff and drivers from their panel&apos;s Store settings.</p>
+            <p className="mt-3 text-xs text-muted">Owners add their own staff and riders in their panel under Settings, Team &amp; staff access.</p>
           </section>
         </div>
       </div>

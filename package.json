@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "test": "bun test src tests",
+    "test:unit": "bun test src",
     "test:e2e": "playwright test",
     "db:migrate:fresh": "bun scripts/migrate-fresh.ts",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
@@ -29,7 +30,7 @@
   "dependencies": {
     "@animateicons/react": "0.12.0",
     "@hexclave/next": "1.0.125",
-    "@opennextjs/cloudflare": "1.20.10",
+    "@opennextjs/cloudflare": "1.20.19",
     "drizzle-orm": "0.45.4",
     "lucide-react": "^1.54.0",
     "next": "16.4.6",
@@ -38,7 +39,7 @@
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",
     "sonner": "2.0.8",
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.0",
@@ -55,6 +56,12 @@
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "4.3.3",
     "typescript": "5.9.3",
-    "wrangler": "4.149.0"
+    "wrangler": "4.170.0"
+  },
+  "overrides": {
+    "body-parser": "^2.4.0",
+    "cross-spawn": "^7.1.2",
+    "qs": "^6.17.1",
+    "ws": "^8.23.1"
   }
 }

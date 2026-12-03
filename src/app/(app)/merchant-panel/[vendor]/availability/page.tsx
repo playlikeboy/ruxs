@@ -25,7 +25,7 @@ export default async function AvailabilityPage({ params }: { params: Promise<{ v
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-ink">Time off</h2>
-        <p className="text-sm text-muted">Block holidays or busy hours. Existing bookings stay; cancel them from Bookings if needed.</p>
+        <p className="text-sm text-muted">Block holidays or busy hours. Existing bookings stay; cancel them from Calendar if needed.</p>
         <TimeOffEditor slug={slug} blocks={blocks.map((b) => ({ id: b.id, startsAt: b.startsAt.toISOString(), endsAt: b.endsAt.toISOString(), reason: b.reason }))} />
       </section>
 

@@ -18,9 +18,9 @@ export function StockPill({ stock }: { stock: StoreStock }) {
   return null;
 }
 
-/** "3–8 yrs" -> "Ages 3–8 yrs"; "All ages" stays as it is. */
+/** "3–8 yrs" -> "Ages 3–8", "4+ yrs" -> "Ages 4+"; "All ages" stays as it is. */
 export function ageMeta(label: string): string {
-  return /age/i.test(label) ? label : `Ages ${label}`;
+  return /age/i.test(label) ? label : `Ages ${label.replace(/\s*yrs?$/i, "")}`;
 }
 
 /** Product photo, or drawn art picked from `category` then `hint` (the name) when none was uploaded. */
@@ -66,7 +66,7 @@ export function StoreProductCard({
       <div className={cn("relative aspect-square overflow-hidden", t.skeleton)}>
         <StoreProductImage src={product.image} alt="" category={product.categoryId} hint={product.name} className="h-full w-full" />
         {product.stock.maxQty <= 0 || product.stock.kind === "low" ? (
-          <span className="absolute left-2 top-2 inline-flex max-w-[calc(100%-3.5rem)] rounded-full bg-white ring-2 ring-white">
+          <span className={cn("absolute left-2 top-2 inline-flex rounded-full bg-white ring-2 ring-white", wishlisted !== undefined ? "max-w-[calc(100%-3.5rem)]" : "max-w-[calc(100%-1rem)]")}>
             <StockPill stock={product.stock} />
           </span>
         ) : null}
@@ -81,7 +81,7 @@ export function StoreProductCard({
         )}
       </div>
       <div className="flex flex-1 flex-col p-3">
-        <h3 className={cn("line-clamp-2 text-ui-body font-semibold", t.ink)}>
+        <h3 className={cn("line-clamp-2 text-ui-body font-semibold", t.ink, t.heading)}>
           <Link href={href} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
             {product.name}
           </Link>

@@ -45,7 +45,7 @@ export function MarkPaidButton({
       className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-good px-2.5 text-xs font-semibold text-white shadow-2xs transition hover:opacity-90 disabled:opacity-50"
     >
       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-      <span>{pending ? "Updating…" : "Mark Paid"}</span>
+      <span>{pending ? "Updating…" : "Mark paid"}</span>
     </button>
   );
 }

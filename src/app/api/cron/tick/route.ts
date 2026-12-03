@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { vendors, products } from "@/db/schema";
+import { vendors, products, orders } from "@/db/schema";
 import { getServerEnv } from "@/lib/env";
 import { todayIST, istDateTime } from "@/core/time";
 import { lockCutoffForProduct } from "@/features/orders/cutoff-service";
@@ -42,12 +42,22 @@ export async function POST(req: Request) {
   // step is idempotent, so the next tick retries whatever failed here.
   const failures: string[] = [];
 
-  // 1. Lock cutoffs for active vendors whose products passed cutoffAt today
+  // 1. Lock cutoffs for active vendors whose products passed cutoffAt today.
+  //    Archived items and items already locked today are skipped, so a tick
+  //    every few minutes does not re-run the INSERT…SELECT for every product
+  //    all day (the lock is idempotent either way). A late tap locks its own
+  //    product first, which also counts as locked here.
   const activeRows = await db
     .select({ productId: products.id, cutoffAt: products.cutoffAt, vendorId: vendors.id })
     .from(products)
     .innerJoin(vendors, eq(products.vendorId, vendors.id))
-    .where(eq(vendors.status, "active"));
+    .where(
+      and(
+        eq(vendors.status, "active"),
+        isNull(products.archivedAt),
+        sql`not exists (select 1 from ${orders} where ${orders.productId} = ${products.id} and ${orders.serviceDate} = ${today}::date)`
+      )
+    );
 
   let lockedProductsCount = 0;
   for (const row of activeRows) {
@@ -73,7 +83,9 @@ export async function POST(req: Request) {
     const lastMonthNum = month === 1 ? 12 : month - 1;
     const lastMonthPeriod = `${lastMonthYear}-${String(lastMonthNum).padStart(2, "0")}`;
 
-    const activeVendorIds = Array.from(new Set(activeRows.map((r) => r.vendorId)));
+    // Every active vendor, not only those with a product left to lock today:
+    // a vendor's last bill must not depend on its menu.
+    const activeVendorIds = (await db.select({ id: vendors.id }).from(vendors).where(eq(vendors.status, "active"))).map((v) => v.id);
 
     for (const vendorId of activeVendorIds) {
       try {

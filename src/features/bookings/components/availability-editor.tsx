@@ -22,7 +22,7 @@ interface Window {
   endTime: string;
 }
 
-const timeInput = "h-10 rounded-[10px] border border-line bg-surface px-2 text-sm tabular-nums";
+const timeInput = "h-11 rounded-[10px] border border-line bg-surface px-2 text-base tabular-nums";
 
 export function WeeklyHoursEditor({ slug, initial }: { slug: string; initial: Window[] }) {
   const router = useRouter();
@@ -118,11 +118,11 @@ export function BookingRulesForm({ slug, noticeMinutes, cancelCutoffHours }: { s
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm font-medium">
           Minimum notice before a session (hours)
-          <input inputMode="decimal" value={notice} onChange={(e) => setNotice(e.target.value)} className="mt-1 block h-10 w-full rounded-[10px] border border-line bg-surface px-3" />
+          <input inputMode="decimal" value={notice} onChange={(e) => setNotice(e.target.value)} className="mt-1 block h-11 w-full rounded-[10px] border border-line bg-surface px-3 text-base" />
         </label>
         <label className="text-sm font-medium">
           Free cancellation until (hours before)
-          <input inputMode="numeric" value={cutoff} onChange={(e) => setCutoff(e.target.value)} className="mt-1 block h-10 w-full rounded-[10px] border border-line bg-surface px-3" />
+          <input inputMode="numeric" value={cutoff} onChange={(e) => setCutoff(e.target.value)} className="mt-1 block h-11 w-full rounded-[10px] border border-line bg-surface px-3 text-base" />
         </label>
       </div>
       <button type="submit" disabled={pending} className="h-10 rounded-[10px] bg-ink px-4 text-sm font-semibold text-white disabled:opacity-60">

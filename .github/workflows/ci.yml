@@ -7,10 +7,24 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Least privilege for the GITHUB_TOKEN; nothing here writes to the repo.
+permissions:
+  contents: read
+
+# A newer push to the same PR or branch cancels the older validate run.
+# Deploys use their own non-cancelling group below so a deploy is never cut off midway.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BUN_VERSION: 1.4.2
+
 jobs:
   validate:
     name: Validate Codebase & Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     # Disposable database for integration tests. Never point tests at production.
     services:
@@ -25,15 +39,27 @@ jobs:
 
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/ruxs_test
+      # Integration suites fail (instead of silently skipping) when the test DB is down.
+      REQUIRE_TEST_DATABASE: "1"
 
     steps:
+      # Actions are pinned to commit SHAs (tag in the comment) so a moved tag can't change CI.
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.2
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -52,47 +78,83 @@ jobs:
       - name: Unit, static guard and integration tests
         run: bun test src tests
 
+      # The build check uses the throwaway test database and placeholder secrets only:
+      # PR code must never run with production credentials in its environment.
       - name: Next.js Production Build
         run: bun run build
         env:
           NEXT_PUBLIC_APP_URL: "https://ruxs.in"
-          NEXT_PUBLIC_HEXCLAVE_API_URL: ${{ secrets.NEXT_PUBLIC_HEXCLAVE_API_URL || 'https://api.hexclave.com' }}
+          NEXT_PUBLIC_HEXCLAVE_API_URL: "https://api.hexclave.com"
           NEXT_PUBLIC_HEXCLAVE_PROJECT_ID: "afdff151-7a3c-49b3-830f-abfcc23d8d61"
-          DATABASE_URL: ${{ secrets.DATABASE_URL || env.TEST_DATABASE_URL }}
-          HEXCLAVE_SECRET_SERVER_KEY: ${{ secrets.HEXCLAVE_SECRET_SERVER_KEY || 'ssk_placeholder' }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET || 'cron_placeholder' }}
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          HEXCLAVE_SECRET_SERVER_KEY: "ssk_placeholder"
+          CRON_SECRET: "cron_placeholder"
 
   deploy:
     name: Deploy to Cloudflare Workers
     needs: validate
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://ruxs.in
+    # One deploy at a time, in push order. Never cancel a deploy that has started.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+
+    env:
+      # wrangler.jsonc pins the same account; both must agree.
+      CLOUDFLARE_ACCOUNT_ID: "02e7b7636139de49a9b2ae68293d8f89"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || secrets.CF_API_TOKEN }}
+
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.2
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Check required deploy secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN (or CF_API_TOKEN) secret is not set"
+            exit 1
+          fi
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       # Runtime secrets live on the Worker, not in the bundle. Sync them from
       # GitHub secrets on every deploy so the Worker never runs without them.
+      # Empty secrets are skipped, so a missing GitHub secret keeps the Worker's current value.
       - name: Sync Worker runtime secrets
         run: |
+          umask 077
           jq -n 'env | with_entries(select(.key | IN(
             "HEXCLAVE_SECRET_SERVER_KEY","CRON_SECRET",
             "RAZORPAY_KEY_ID","RAZORPAY_KEY_SECRET","RAZORPAY_WEBHOOK_SECRET",
             "CLOUDFLARE_EMAIL_TOKEN","IMGBB_API_KEY",
             "VAPID_PUBLIC_KEY","VAPID_PRIVATE_KEY")) | select(.value != ""))' > "$RUNNER_TEMP/worker-secrets.json"
-          bunx wrangler secret bulk "$RUNNER_TEMP/worker-secrets.json"
-          rm -f "$RUNNER_TEMP/worker-secrets.json"
+          trap 'rm -f "$RUNNER_TEMP/worker-secrets.json"' EXIT
+          if [ "$(jq 'length' "$RUNNER_TEMP/worker-secrets.json")" -gt 0 ]; then
+            bunx wrangler secret bulk "$RUNNER_TEMP/worker-secrets.json"
+          else
+            echo "No runtime secrets set in GitHub; keeping the Worker's current secrets."
+          fi
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           HEXCLAVE_SECRET_SERVER_KEY: ${{ secrets.HEXCLAVE_SECRET_SERVER_KEY }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
@@ -103,14 +165,35 @@ jobs:
           VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
 
+      # Production migrations are NOT run here. They are hand-written SQL (triggers,
+      # plpgsql, data copies) applied manually after a Neon branch snapshot; see
+      # README "Database migrations". Ship schema changes before the code that needs them.
       - name: Build & Deploy to Cloudflare
         run: bun run deploy
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || secrets.CF_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || '02e7b7636139de49a9b2ae68293d8f89' }}
           NEXT_PUBLIC_APP_URL: "https://ruxs.in"
           NEXT_PUBLIC_HEXCLAVE_API_URL: ${{ secrets.NEXT_PUBLIC_HEXCLAVE_API_URL || 'https://api.hexclave.com' }}
           NEXT_PUBLIC_HEXCLAVE_PROJECT_ID: "afdff151-7a3c-49b3-830f-abfcc23d8d61"
+          NEXT_PUBLIC_BUILD_SHA: ${{ github.sha }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           HEXCLAVE_SECRET_SERVER_KEY: ${{ secrets.HEXCLAVE_SECRET_SERVER_KEY || 'ssk_placeholder' }}
           CRON_SECRET: ${{ secrets.CRON_SECRET || 'cron_placeholder' }}
+
+      # Fails the job if the live site is down after deploy. Waits until /api/health
+      # reports this commit, then checks the public home page and the app gate.
+      - name: Post-deploy smoke test
+        run: |
+          set -u
+          for i in $(seq 1 18); do
+            body=$(curl -fsS --max-time 10 https://ruxs.in/api/health || true)
+            if echo "$body" | grep -q "\"commit\":\"$GITHUB_SHA\""; then echo "health: $body"; break; fi
+            if [ "$i" = 18 ]; then echo "::error::/api/health never reported commit $GITHUB_SHA (last: $body)"; exit 1; fi
+            sleep 10
+          done
+          check() {
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://ruxs.in$1")
+            case " $2 " in *" $code "*) echo "$1 -> $code";; *) echo "::error::$1 returned $code, expected one of: $2"; return 1;; esac
+          }
+          check / "200"
+          check /app "200 307"
+          check /merchant-panel "200 307"

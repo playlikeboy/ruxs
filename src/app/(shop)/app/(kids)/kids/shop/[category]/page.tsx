@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = await getStoreCategory(category);
   if (!page) return { title: "Category not found" };
   return {
-    title: `${page.category.name} · RUXs Store`,
+    title: page.category.name,
     description: page.category.description || `${page.category.name} for children from the RUXs Store.`,
   };
 }

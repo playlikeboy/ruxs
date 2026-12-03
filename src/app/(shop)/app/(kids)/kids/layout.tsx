@@ -1,7 +1,4 @@
 import type { Metadata } from "next";
-import { Fredoka } from "next/font/google";
-
-const fredoka = Fredoka({ subsets: ["latin"], variable: "--font-fredoka", weight: ["500", "600"] });
 
 export const metadata: Metadata = {
   title: "Kids classes, workshops and learning kits",
@@ -13,10 +10,10 @@ export const metadata: Metadata = {
 };
 
 /**
- * Loads Fredoka for kids-tone headings and nothing else. Each page renders one
- * screen template (HubScreen, CatalogScreen, DetailScreen…) that owns the
- * background, gutter and rhythm, so the layout adds no frame of its own.
+ * Metadata only. Fredoka (`--font-fredoka`) is loaded once by the app layout,
+ * and each page renders one screen template (HubScreen, CatalogScreen,
+ * DetailScreen…) that owns the background, gutter and rhythm.
  */
 export default function KidsLayout({ children }: { children: React.ReactNode }) {
-  return <div className={fredoka.variable}>{children}</div>;
+  return children;
 }

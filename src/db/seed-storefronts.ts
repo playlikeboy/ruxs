@@ -3,6 +3,7 @@
  * adds a demo dairy plus a set of demo stores around Ranchi. Safe to re-run: updates by slug, inserts items by name.
  * Run after `db:seed`: `bun run src/db/seed-storefronts.ts`.
  */
+import "./seed-guard";
 import { and, eq } from "drizzle-orm";
 import { scriptDb, scriptPool } from "./script-client";
 import {

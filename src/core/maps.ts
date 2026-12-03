@@ -15,6 +15,16 @@ export function isMapsHost(host: string): boolean {
   return MAPS_HOSTS.includes(host.toLowerCase());
 }
 
+/** An https link on an exact Google Maps host (safe to show as a store's "Directions" link). */
+export function isHttpsMapsLink(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && isMapsHost(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function isShortMapsLink(url: string): boolean {
   try {
     const u = new URL(url);

@@ -26,7 +26,7 @@ export function InviteStaffForm({ slug }: { slug: string }) {
       if (!res.ok) {
         toast.error(res.error ?? "Could not send the invite");
       } else {
-        toast.success(`Invite sent to ${address}`);
+        toast.success(`Added. Ask ${address} to sign in to RUXs with this email, then open ruxs.in/merchant-panel.`);
         setEmail("");
       }
     });
@@ -49,14 +49,14 @@ export function InviteStaffForm({ slug }: { slug: string }) {
 
         <Field label="Role" htmlFor="invrole">
           <Select id="invrole" value={role} onChange={(e) => setRole(e.target.value === "driver" ? "driver" : "staff")}>
-            <option value="staff">Staff</option>
-            <option value="driver">Driver</option>
+            <option value="staff">Staff (desk work)</option>
+            <option value="driver">Rider (your own deliveries)</option>
           </Select>
         </Field>
       </div>
 
       <Button type="submit" disabled={isPending} className="w-full">
-        {isPending ? "Sending invite…" : "Send invite"}
+        {isPending ? "Adding…" : "Add to team"}
       </Button>
     </form>
   );

@@ -5,6 +5,7 @@ import {
   breadcrumbsJsonLd,
   buildMetadata,
   organizationJsonLd,
+  jsonLdHtml,
 } from "@/lib/seo";
 import {
   KhataCheckIllustration,
@@ -81,7 +82,7 @@ export default function AboutPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify([
+          __html: jsonLdHtml([
             organizationJsonLd(),
             breadcrumbsJsonLd([
               { name: "Home", path: "/" },

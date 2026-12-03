@@ -222,7 +222,7 @@ export function StoreProductForm({
           <Field label="Low-stock alert at" htmlFor="sp-low">
             <Input id="sp-low" inputMode="numeric" type="number" min={0} step={1} value={d.lowStockAt} onChange={(e) => set("lowStockAt", e.target.value)} className="tabular-nums" />
           </Field>
-          <Field label="Weight (grams)" htmlFor="sp-weight" hint="Optional. Helps the delivery partner.">
+          <Field label="Weight (grams)" htmlFor="sp-weight" hint="Optional. Used to work out shipping.">
             <Input id="sp-weight" inputMode="numeric" type="number" min={1} step={1} value={d.weightGrams} onChange={(e) => set("weightGrams", e.target.value)} className="tabular-nums" />
           </Field>
         </div>

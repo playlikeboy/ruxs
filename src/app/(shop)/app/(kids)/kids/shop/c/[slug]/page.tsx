@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = await getStoreCollection(slug);
   if (!page) return { title: "Collection not found" };
   return {
-    title: `${page.collection.title} · RUXs Store`,
+    title: page.collection.title,
     description: page.collection.subtitle || `${page.collection.title}, picked by the RUXs Store.`,
   };
 }

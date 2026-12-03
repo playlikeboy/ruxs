@@ -175,12 +175,20 @@ CRON_SECRET="your-cron-secret-token"
 ### 3. Run Migrations & Start Server
 
 ```bash
-# Apply database migrations
-bun run db:migrate
+# Fresh, empty database (local Postgres or a new Neon branch): applies every
+# migration in order, including the hand-written SQL ones (triggers, plpgsql).
+DATABASE_URL=postgres://... bun run db:migrate:fresh
+
+# Optional demo data
+bun run db:seed && bun run db:seed:vendor-types && bun run db:seed:store
 
 # Start Next.js development server
 bun run dev
 ```
+
+`bun run db:migrate` (drizzle-kit) only works on a database that already has the
+earlier migrations recorded; hand-written migrations go through
+`scripts/apply-sql-migrations.ts` (see "Database migrations" below).
 
 Visit [http://localhost:3000](http://localhost:3000) in your browser.
 
@@ -194,8 +202,14 @@ Run the automated test suite and static checks before opening pull requests:
 # Run pure business-rule core unit tests
 bun test src/core
 
-# Run all unit and integration tests
-bun test src tests
+# Run all unit and integration tests. Integration suites need a disposable
+# Postgres in TEST_DATABASE_URL (migrated with db:migrate:fresh) and skip without
+# one. Tests never use DATABASE_URL. Set REQUIRE_TEST_DATABASE=1 to fail instead
+# of skipping (CI does).
+TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/ruxs_test bun test src tests
+
+# Browser smoke tests (starts `bun run dev`, or set PLAYWRIGHT_TEST_BASE_URL)
+bun run test:e2e
 
 # Run TypeScript typecheck
 bun run typecheck
@@ -210,8 +224,9 @@ bun run lint
 
 Deployments are automated through GitHub Actions using `@opennextjs/cloudflare`:
 
-- **Pull Requests**: Runs type checking, linting, tests against an ephemeral PostgreSQL service container, and validates the Next.js production bundle.
-- **Push to `main`**: Automatically packages the application with OpenNext and deploys to Cloudflare Workers with custom domains (`ruxs.in`, `www.ruxs.in`) and cron workers.
+- **Pull Requests**: Runs type checking, linting, tests against an ephemeral PostgreSQL service container, and validates the Next.js production bundle. The PR build uses placeholder secrets only. A newer push cancels the older run.
+- **Push to `main`**: Syncs Worker secrets from GitHub secrets, packages the application with OpenNext and deploys to Cloudflare Workers with custom domains (`ruxs.in`, `www.ruxs.in`) and the cron trigger. Deploys run one at a time and are never cancelled midway.
+- **Smoke test**: After deploy, CI waits until `https://ruxs.in/api/health` reports the pushed commit, then checks `/` (200) and `/app`, `/merchant-panel` (200 or 307 to sign-in). A failure marks the run red; roll back with `bunx wrangler rollback`.
 
 ```bash
 # Manual preview with Wrangler
@@ -220,6 +235,35 @@ bun run preview
 # Manual deployment to Cloudflare
 bun run deploy
 ```
+
+### Database migrations (production)
+
+CI never migrates the production database. Several migrations are hand-written
+SQL (plpgsql triggers, data copies) that drizzle-kit can't run, and a failed
+migration on the live database is not something to discover in a deploy log.
+
+1. Create a Neon branch of production (instant copy-on-write snapshot) and apply
+   the migration there first: `DATABASE_URL=<branch url> bun scripts/apply-sql-migrations.ts <tag>`.
+2. Apply the same command to production (direct Neon URL, not Hyperdrive). Each
+   migration runs in one transaction and is recorded in `drizzle.__drizzle_migrations`.
+3. Then merge the code that depends on it. Migrations must be backwards compatible
+   with the code that is live, because the deploy lands after the migration.
+
+### Operations
+
+- **Health**: `GET /api/health` returns `{ ok, commit }` without touching the
+  database. Point an uptime monitor (Cloudflare Health Checks, UptimeRobot,
+  Better Stack) at it and at `/`, alerting by email or phone.
+- **Logs**: Workers observability is on (`wrangler.jsonc`). Cron failures log
+  `[cron] ...` and `[scheduled] ...` lines; view them in the Cloudflare dashboard
+  or with `bunx wrangler tail`.
+- **Cron**: `* * * * *` posts to `/api/cron/tick` every minute (cutoff locks,
+  monthly bills, reminders, store holds and forwarding). Every step is idempotent.
+  Each tick queries Neon, so the database never auto-suspends.
+- **Backups**: Neon keeps point-in-time restore history for the plan's
+  retention window. Before any manual migration or data script, create a Neon
+  branch as a named restore point. For an off-platform copy, run a scheduled
+  `pg_dump` of the direct URL to private storage.
 
 ---
 

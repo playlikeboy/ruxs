@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { dayChanges, ledgerEntries, orders, products, subscriptions } from "@/db/schema";
 import { isLate, lateCharge, type LateRule } from "@/core/cutoff";
 import { lateFeeKey } from "@/core/ledger";
+import { lockCutoffForProduct } from "@/features/orders/cutoff-service";
 
 type DayChangeKind = "skip" | "extra" | "qty";
 
@@ -22,13 +23,18 @@ export async function writeDayChange(input: {
   source: "link" | "vendor";
   isLate: boolean;
   receivedAt: Date;
-  product: { name: string; lateRule: string };
+  product: { id: string; name: string; lateRule: string };
   actorId: string;
 }) {
   const { vendorId, subscriptionId, serviceDate, kind, qty, source, receivedAt, product, actorId } = input;
   const tapIsLate = input.isLate;
 
   await getDb().transaction(async (tx) => {
+    // After cutoff the count is final even if the cron tick has not run yet.
+    // Lock it first (idempotent), so this late change can never be read as an
+    // on-time one: a late skip must become late_skip + fee, not a free skip.
+    if (tapIsLate) await lockCutoffForProduct(product.id, serviceDate, tx);
+
     await tx
       .insert(dayChanges)
       .values({ vendorId, subscriptionId, serviceDate, kind, qty, source, receivedAt, isLate: tapIsLate })
@@ -96,7 +102,7 @@ export async function applyHouseholdDayChange(input: {
   const db = getDb();
 
   const [sub] = await db
-    .select({ product: { name: products.name, cutoffAt: products.cutoffAt, lateRule: products.lateRule } })
+    .select({ product: { id: products.id, name: products.name, cutoffAt: products.cutoffAt, lateRule: products.lateRule } })
     .from(subscriptions)
     .innerJoin(products, eq(subscriptions.productId, products.id))
     .where(

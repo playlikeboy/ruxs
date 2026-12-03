@@ -8,7 +8,7 @@ import { AppEmptyState } from "@/components/app-ui/empty-state";
 import { ScreenHeader } from "@/components/app-ui/screen-header";
 
 /** Keeps a failed store, plan or booking screen inside the app shell (tabs stay) with a way back. */
-export default function StoreError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function StoreError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     if (reloadIfStaleDeploy(error)) return;
     console.error("Store page error boundary caught:", error);
@@ -24,7 +24,7 @@ export default function StoreError({ error, reset }: { error: Error & { digest?:
         body="Your bag is still saved on this device. Try again."
         action={
           <div className="flex flex-col items-center gap-2">
-            <AppButton onClick={() => reset()}>Try again</AppButton>
+            <AppButton onClick={() => retry()}>Try again</AppButton>
             <AppButtonLink variant="quiet" href="/app">
               Back to Explore
             </AppButtonLink>

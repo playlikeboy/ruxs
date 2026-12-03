@@ -72,7 +72,10 @@ export function VendorSidebar({
                       <Icon className={"h-[18px] w-[18px] shrink-0 " + (active ? "text-accent" : "text-muted group-hover:text-ink")} strokeWidth={active ? 2.3 : 1.8} aria-hidden="true" />
                       <span className="flex-1 truncate">{item.label}</span>
                       {badge ? (
-                        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-bold text-white tabular-nums shadow-2xs">{badge}</span>
+                        <>
+                          <span aria-hidden="true" className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-bold text-white tabular-nums shadow-2xs">{badge}</span>
+                          <span className="sr-only">, {badge} waiting</span>
+                        </>
                       ) : null}
                     </Link>
                   </li>

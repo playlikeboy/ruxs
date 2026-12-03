@@ -21,7 +21,7 @@ import { guardianStatusLabel } from "@/core/kids/booking-status";
 import { todayIST } from "@/core/time";
 import { KIDS_CATEGORIES, type KidsCategoryId } from "@/core/kids";
 
-export const metadata = { title: "RUXs Kids" };
+export const metadata = { title: "Kids" };
 
 const TOPICS: KidsCategoryId[] = ["stem", "arts", "logic", "sports", "music"];
 

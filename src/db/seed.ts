@@ -1,3 +1,4 @@
+import "./seed-guard";
 import { vendorTypeForCategory } from "@/core/vendor-types";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";

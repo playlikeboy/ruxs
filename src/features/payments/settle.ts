@@ -23,6 +23,8 @@ export async function settlePayment(input: {
     .limit(1);
   if (!payment) return { ok: false, shopOrderId: null, bookingId: null };
   if (input.amountPaise !== undefined && input.amountPaise !== payment.amountPaise) {
+    // Captured money that we did not record: needs a manual look in the Razorpay dashboard.
+    console.error("[payments] payment amount mismatch", { razorpayOrderId: input.razorpayOrderId });
     return { ok: false, shopOrderId: payment.shopOrderId, bookingId: payment.bookingId };
   }
 

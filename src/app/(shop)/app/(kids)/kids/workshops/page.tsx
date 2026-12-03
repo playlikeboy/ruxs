@@ -15,7 +15,7 @@ import { todayIST } from "@/core/time";
 import type { KidsWorkshopItem } from "@/features/kids/types";
 
 export const metadata: Metadata = {
-  title: "Workshops and camps · RUXs Kids",
+  title: "Workshops and camps",
   description: "Weekend and holiday workshops and camps for children from providers near you.",
 };
 

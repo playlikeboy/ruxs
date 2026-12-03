@@ -2,6 +2,23 @@ import { RuxsMark } from "@/components/marketing/ruxs-mark";
 import Link from "next/link";
 import { ArrowRight, Mail, MessageCircle } from "lucide-react";
 
+const mainNav = [
+  { href: "/for/kids", label: "Kids" },
+  { href: "/app/kids/shop", label: "RUXs Store" },
+  { href: "/apply", label: "For business" },
+  { href: "/pricing", label: "Pricing" },
+  { href: "/about", label: "About" },
+];
+
+const legalNav = [
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
+  { href: "/refund-policy", label: "Refunds & cancellations" },
+  { href: "/shipping-policy", label: "Shipping" },
+  { href: "/privacy", label: "Privacy" },
+  { href: "/terms", label: "Terms" },
+];
+
 export default function MarketingLayout({
   children,
 }: {
@@ -23,11 +40,9 @@ export default function MarketingLayout({
           </Link>
 
           <nav aria-label="Main navigation" className="hidden items-center gap-6 text-sm font-medium text-ink/75 md:flex">
-            <Link href="/for/kids" className="transition-colors hover:text-ink">Kids</Link>
-            <Link href="/app/kids/shop" className="transition-colors hover:text-ink">RUXs Store</Link>
-            <Link href="/merchant-panel" className="transition-colors hover:text-ink">For business</Link>
-            <Link href="/pricing" className="transition-colors hover:text-ink">Pricing</Link>
-            <Link href="/about" className="transition-colors hover:text-ink">About</Link>
+            {mainNav.map((item) => (
+              <Link key={item.href} href={item.href} className="transition-colors hover:text-ink">{item.label}</Link>
+            ))}
           </nav>
 
           <Link href="/app" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-control bg-ink px-4 text-sm font-semibold text-bg transition-colors hover:bg-[#343A33]">
@@ -35,6 +50,17 @@ export default function MarketingLayout({
           </Link>
         </div>
       </header>
+
+      {/* Below md the header has room only for the logo and Open App, so the same links sit in a row that scrolls away. */}
+      <nav aria-label="Main navigation" className="border-b border-line bg-bg md:hidden">
+        <ul className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-2 text-sm font-medium text-ink/80 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {mainNav.map((item) => (
+            <li key={item.href} className="shrink-0">
+              <Link href={item.href} className="inline-flex min-h-11 items-center whitespace-nowrap rounded-control px-2.5 hover:text-ink">{item.label}</Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
       <main id="main" className="flex-1">{children}</main>
 
@@ -75,11 +101,6 @@ export default function MarketingLayout({
                 <Link href="/for/tiffin-services" className="hover:text-ink">For tiffin kitchens</Link>
                 <Link href="/for/water-suppliers" className="hover:text-ink">For water suppliers</Link>
               </nav>
-              <nav aria-label="Company links" className="flex flex-wrap gap-x-4 gap-y-2 pt-2 text-xs text-muted">
-                <Link href="/about" className="hover:text-ink">About</Link>
-                <Link href="/privacy" className="hover:text-ink">Privacy</Link>
-                <Link href="/terms" className="hover:text-ink">Terms</Link>
-              </nav>
             </div>
 
             <div className="space-y-3">
@@ -109,7 +130,17 @@ export default function MarketingLayout({
             </div>
           </div>
 
-          <div className="flex flex-col items-start justify-between gap-2 border-t border-line pt-6 text-xs text-muted sm:flex-row sm:items-center">
+          <nav aria-label="Company and policies" className="border-t border-line pt-4">
+            <ul className="-mx-2 flex flex-wrap text-sm text-muted">
+              {legalNav.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} className="inline-flex min-h-11 items-center px-2 hover:text-ink">{item.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <div className="flex flex-col items-start justify-between gap-2 text-xs text-muted sm:flex-row sm:items-center">
             <span>© {new Date().getFullYear()} RUXs. All rights reserved.</span>
             <span>Each provider sets their own prices, service areas and terms.</span>
           </div>

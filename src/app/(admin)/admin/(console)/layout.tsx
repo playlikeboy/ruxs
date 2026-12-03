@@ -20,7 +20,7 @@ function Brand() {
           </span>
         </div>
         <span className="block text-[11px] font-medium text-muted">
-          Platform Administration
+          Platform administration
         </span>
       </div>
     </Link>
@@ -33,6 +33,8 @@ export default async function AdminConsoleLayout({ children }: { children: React
   const badges = {
     "/admin/vendors": b.pendingVendors,
     "/admin/payouts": b.openPayouts + b.refunds,
+    "/admin/applications": b.newApplications,
+    "/admin/tickets": b.openTickets,
   };
 
   return (
@@ -76,7 +78,7 @@ export default async function AdminConsoleLayout({ children }: { children: React
             className="flex h-9 items-center justify-between rounded-control px-3 text-xs font-medium text-muted transition hover:bg-bg hover:text-ink"
           >
             <span className="flex items-center gap-2">
-              <Store className="h-3.5 w-3.5" aria-hidden="true" /> Merchant Panel
+              <Store className="h-3.5 w-3.5" aria-hidden="true" /> Merchant panel
               <span className="sr-only">(opens in a new tab)</span>
             </span>
             <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -88,7 +90,7 @@ export default async function AdminConsoleLayout({ children }: { children: React
             className="flex h-9 items-center justify-between rounded-control px-3 text-xs font-medium text-muted transition hover:bg-bg hover:text-ink"
           >
             <span className="flex items-center gap-2">
-              <Home className="h-3.5 w-3.5" aria-hidden="true" /> Household App
+              <Home className="h-3.5 w-3.5" aria-hidden="true" /> Household app
               <span className="sr-only">(opens in a new tab)</span>
             </span>
             <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -114,7 +116,7 @@ export default async function AdminConsoleLayout({ children }: { children: React
                 className="hidden h-9 items-center gap-1.5 rounded-control bg-accent px-3 text-xs font-bold text-white shadow-2xs transition hover:bg-accent/90 sm:flex"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>New Store</span>
+                <span>New store</span>
               </Link>
               <UserNav />
             </div>

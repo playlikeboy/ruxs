@@ -44,7 +44,7 @@ export function ReplyForm({
         });
       }}
     >
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={500} aria-label="Your public reply" placeholder="Thank them, or explain what you're fixing" className="w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30" />
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={500} aria-label="Your public reply" placeholder="Thank them, or explain what you're fixing" className="w-full rounded-control border border-line bg-surface px-3 py-2 text-base text-ink placeholder:text-muted focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30" />
       <div className="flex gap-2">
         <button type="submit" disabled={pending} className="h-10 rounded-control bg-ink px-3 text-xs font-semibold text-white hover:bg-ink/90 disabled:opacity-60">{pending ? "Saving…" : "Save reply"}</button>
         <button type="button" onClick={() => setOpen(false)} className="h-10 rounded-control border border-line px-3 text-xs font-semibold text-ink hover:bg-app-canvas">Cancel</button>

@@ -71,8 +71,19 @@ export function vendorNav(type: VendorType, role: Role): NavGroup[] {
     .filter((g) => g.items.length > 0);
 }
 
-/** Four bottom tabs for phones; everything else lives under More. */
-export function vendorTabs(type: VendorType): { module: Module; label: string }[] {
+/**
+ * Up to four bottom tabs for phones; everything else lives under More.
+ * With a role, tabs that role cannot open (a driver on Plans, staff on the
+ * owner-only catalogue) are dropped instead of leading to a 404.
+ */
+export function vendorTabs(type: VendorType, role?: Role): { module: Module; label: string }[] {
+  const tabs = typeTabs(type);
+  if (!role) return tabs;
+  const allowed = new Set(vendorNav(type, role).flatMap((g) => g.items.map((i) => i.module)));
+  return tabs.filter((t) => allowed.has(t.module));
+}
+
+function typeTabs(type: VendorType): { module: Module; label: string }[] {
   const n = VENDOR_TYPE_INFO[type].nouns;
   // Every kids class type (kids, kids_stem, kids_performing_arts, ...) shares one tab set.
   if (canUseModule(type, "kids")) {

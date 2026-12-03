@@ -1,7 +1,7 @@
 import { UiIcon } from "@/components/ui/app-icon";
 import { ArrowRight } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
-import { buildMetadata, breadcrumbsJsonLd } from "@/lib/seo";
+import { buildMetadata, breadcrumbsJsonLd, jsonLdHtml } from "@/lib/seo";
 import { TiffinDabbaIllustration } from "@/components/marketing/illustrations";
 
 export const metadata = buildMetadata({
@@ -17,7 +17,7 @@ export default function ForTiffinServicesPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify([
+          __html: jsonLdHtml([
             breadcrumbsJsonLd([
               { name: "Home", path: "/" },
               { name: "Tiffin & Meal Services", path: "/for/tiffin-services" },
@@ -92,7 +92,7 @@ export default function ForTiffinServicesPage() {
             <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Run a tiffin kitchen?</h2>
             <p className="max-w-2xl text-sm leading-6 text-muted">There is a separate merchant workspace for subscriptions, cutoff counts, delivery runs, billing and household accounts.</p>
           </div>
-          <ButtonLink href="/merchant-panel" className="shrink-0 px-5">Open merchant portal <ArrowRight className="h-4 w-4" aria-hidden="true" /></ButtonLink>
+          <ButtonLink href="/apply" className="shrink-0 px-5">Apply as business <ArrowRight className="h-4 w-4" aria-hidden="true" /></ButtonLink>
         </div>
       </section>
     </div>

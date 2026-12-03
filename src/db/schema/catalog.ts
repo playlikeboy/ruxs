@@ -53,6 +53,7 @@ export const products = pgTable(
       "products_late_rule_check",
       sql`${t.lateRule} in ('free', 'half', 'full', 'locked')`
     ),
+    check("products_money_check", sql`${t.pricePaise} >= 0 and ${t.depositPaise} >= 0`), // 0026
   ]
 );
 
@@ -82,5 +83,6 @@ export const subscriptions = pgTable(
   (t) => [
     index("subscriptions_vendor_customer_idx").on(t.vendorId, t.customerId),
     index("subscriptions_vendor_product_idx").on(t.vendorId, t.productId),
+    check("subscriptions_qty_check", sql`${t.qty} >= 1`), // 0026
   ]
 );

@@ -45,7 +45,7 @@ export function CustomerListView({
           placeholder="Search by name, flat, society or phone…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="w-full px-3.5 py-2.5 text-sm bg-surface border border-line rounded-control text-ink placeholder:text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+          className="min-h-11 w-full px-3.5 py-2.5 text-base bg-surface border border-line rounded-control text-ink placeholder:text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
         />
       </div>
 

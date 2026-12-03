@@ -193,7 +193,7 @@ export function AdminTicketRow({
                 className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent"
               >
                 <option value="open">Open</option>
-                <option value="in_progress">In Progress</option>
+                <option value="in_progress">In progress</option>
                 <option value="resolved">Resolved</option>
                 <option value="closed">Closed</option>
               </select>

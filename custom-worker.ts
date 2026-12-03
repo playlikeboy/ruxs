@@ -12,6 +12,8 @@ async function serveVideo(request: Request, env: CloudflareEnv): Promise<Respons
   const headers = new Headers(asset.headers);
   headers.set("accept-ranges", "bytes");
   headers.set("cache-control", "public, max-age=86400");
+  // This path skips Next.js, so its security headers are not added here otherwise.
+  headers.set("x-content-type-options", "nosniff");
   const range = request.headers.get("range");
   const match = range ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null;
   if (!match || (match[1] === "" && match[2] === "")) {

@@ -154,8 +154,8 @@ export async function createKidsBooking(input: CreateBookingInput) {
 
   const pricing = calculateKidsBookingTotal(service.pricePaise, materialFeePaise, service.materialFeePolicy);
   const now = new Date();
-  const dateStr = now.toISOString().slice(0, 10);
-  const number = generateKidsBookingNumber(dateStr);
+  // IST date: a booking made at 00:30 IST must not carry yesterday's (UTC) date.
+  const number = generateKidsBookingNumber(todayIST(now));
 
   // 7. Transactional slot locking & reservation
   try {
@@ -185,13 +185,12 @@ export async function createKidsBooking(input: CreateBookingInput) {
       }
 
       // The start must be one the teacher offers: inside their hours and outside time off.
-      const [rules, blocks] = await Promise.all([
-        tx.select().from(availabilityRules).where(eq(availabilityRules.vendorId, vendor.id)),
-        tx
-          .select({ startsAt: availabilityBlocks.startsAt, endsAt: availabilityBlocks.endsAt })
-          .from(availabilityBlocks)
-          .where(and(eq(availabilityBlocks.vendorId, vendor.id), lt(availabilityBlocks.startsAt, endsAt), gt(availabilityBlocks.endsAt, input.startsAt))),
-      ]);
+      // One connection per transaction: run these in turn (pg queues overlapping queries on one client and pg@9 drops that).
+      const rules = await tx.select().from(availabilityRules).where(eq(availabilityRules.vendorId, vendor.id));
+      const blocks = await tx
+        .select({ startsAt: availabilityBlocks.startsAt, endsAt: availabilityBlocks.endsAt })
+        .from(availabilityBlocks)
+        .where(and(eq(availabilityBlocks.vendorId, vendor.id), lt(availabilityBlocks.startsAt, endsAt), gt(availabilityBlocks.endsAt, input.startsAt)));
       const free = openSlots({ date: todayIST(input.startsAt), rules, busy: blocks, durationMinutes: service.durationMinutes, noticeMinutes: vendor.bookingNoticeMinutes, now });
       if (!free.some((s) => s.getTime() === input.startsAt.getTime())) {
         throw new Error("The teacher is not available at that time. Please choose another time.");

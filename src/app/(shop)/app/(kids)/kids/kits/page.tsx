@@ -12,7 +12,7 @@ import { AppButtonLink } from "@/components/app-ui/button";
 import { KIDS_CATEGORIES, type KidsCategoryId } from "@/core/kids";
 
 export const metadata: Metadata = {
-  title: "Learning kits · RUXs Kids",
+  title: "Learning kits",
   description: "Science, craft and puzzle kits for children from stores near you.",
 };
 

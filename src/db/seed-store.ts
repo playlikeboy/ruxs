@@ -6,6 +6,7 @@
  *
  *   bun run db:seed:store
  */
+import "./seed-guard";
 import { and, eq, isNull } from "drizzle-orm";
 import { scriptDb, scriptPool } from "./script-client";
 import { storeCategories, storeProducts, storeSettings, storeShippingZones } from "./schema";

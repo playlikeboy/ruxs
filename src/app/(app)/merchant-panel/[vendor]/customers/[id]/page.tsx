@@ -55,8 +55,8 @@ export default async function CustomerDetailPage({
             <h1 className="text-2xl font-semibold tracking-tight text-ink">{customer.name}</h1>
             <p className="mt-0.5 text-sm font-medium text-ink">
               Flat {customer.flat}
-              {customer.tower ? `, Tower ${customer.tower}` : ""}
-              {customer.floor ? ` (Floor ${customer.floor})` : ""}
+              {customer.tower && customer.tower !== "-" ? `, Tower ${customer.tower}` : ""}
+              {customer.floor && customer.floor !== "-" ? ` (Floor ${customer.floor})` : ""}
             </p>
             <p className="mt-0.5 text-sm text-muted">{customer.society}</p>
           </div>

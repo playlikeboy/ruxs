@@ -48,19 +48,19 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    title: "Finance & Accounts",
+    title: "Finance & accounts",
     items: [
       { href: "/admin/invoices", label: "Invoices", icon: Receipt },
-      { href: "/admin/payouts", label: "Payouts & Refunds", icon: Wallet },
+      { href: "/admin/payouts", label: "Payouts & refunds", icon: Wallet },
     ],
   },
   {
-    title: "Platform & Safety",
+    title: "Platform & safety",
     items: [
       { href: "/admin/banners", label: "Home slides", icon: GalleryHorizontal },
       { href: "/admin/kids", label: "Kids Zone", icon: Sparkles },
-      { href: "/admin/tickets", label: "Tickets & Disputes", icon: ShieldAlert },
-      { href: "/admin/settings", label: "Platform Settings", icon: Settings },
+      { href: "/admin/tickets", label: "Tickets & disputes", icon: ShieldAlert },
+      { href: "/admin/settings", label: "Platform settings", icon: Settings },
     ],
   },
 ];

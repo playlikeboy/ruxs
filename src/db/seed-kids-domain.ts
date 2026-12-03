@@ -1,3 +1,4 @@
+import "./seed-guard";
 import { scriptDb, scriptPool } from "./script-client";
 import {
   kidsHolidayPasses,

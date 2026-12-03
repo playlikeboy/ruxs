@@ -80,7 +80,7 @@ export function AdminInvoicesTable({
       <div className="flex justify-end">
         <ExportButton
           filename="ruxs-invoices"
-          title="Export Invoices"
+          title="Export this page"
           getData={getExportData}
         />
       </div>

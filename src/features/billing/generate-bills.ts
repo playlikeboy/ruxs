@@ -26,22 +26,21 @@ export async function generateBillsForVendor(
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`bills:${vendorId}:${period}`}))`);
 
     // One query each for customers, existing bills and ledger rows (no per-customer round trips).
-    const [custList, existing, entries] = await Promise.all([
-      tx.select({ id: customers.id }).from(customers).where(eq(customers.vendorId, vendorId)),
-      tx
-        .select({ customerId: invoices.customerId })
-        .from(invoices)
-        .where(and(eq(invoices.vendorId, vendorId), eq(invoices.period, period))),
-      tx
-        .select({
-          customerId: ledgerEntries.customerId,
-          type: ledgerEntries.type,
-          amountPaise: ledgerEntries.amountPaise,
-          createdAt: ledgerEntries.createdAt,
-        })
-        .from(ledgerEntries)
-        .where(and(eq(ledgerEntries.vendorId, vendorId), lt(ledgerEntries.createdAt, monthEnd))),
-    ]);
+    // Run in turn: a transaction is one connection, and pg queues (pg@9: rejects) overlapping queries on it.
+    const custList = await tx.select({ id: customers.id }).from(customers).where(eq(customers.vendorId, vendorId));
+    const existing = await tx
+      .select({ customerId: invoices.customerId, number: invoices.number })
+      .from(invoices)
+      .where(and(eq(invoices.vendorId, vendorId), eq(invoices.period, period)));
+    const entries = await tx
+      .select({
+        customerId: ledgerEntries.customerId,
+        type: ledgerEntries.type,
+        amountPaise: ledgerEntries.amountPaise,
+        createdAt: ledgerEntries.createdAt,
+      })
+      .from(ledgerEntries)
+      .where(and(eq(ledgerEntries.vendorId, vendorId), lt(ledgerEntries.createdAt, monthEnd)));
 
     if (custList.length === 0) {
       return { created: 0, skipped: 0 };
@@ -55,7 +54,9 @@ export async function generateBillsForVendor(
       else entriesByCustomer.set(customerId, [entry]);
     }
 
-    let seq = existing.length;
+    // Continue after the highest number handed out, not the row count: a missing
+    // bill (removed by hand) must never make the next one reuse a number.
+    let seq = existing.reduce((max, e) => Math.max(max, Number(/-(\d+)$/.exec(e.number)?.[1] ?? 0)), existing.length);
     let skippedCount = 0;
     const now = new Date();
     const rows: (typeof invoices.$inferInsert)[] = [];

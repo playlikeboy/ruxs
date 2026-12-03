@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { buildMetadata, breadcrumbsJsonLd } from "@/lib/seo";
+import {LegalPage, SupportContacts} from "@/components/marketing/legal-page";
+import { buildMetadata } from "@/lib/seo";
 
 export const metadata = buildMetadata({
   title: "Terms of Service",
@@ -10,73 +11,90 @@ export const metadata = buildMetadata({
 
 export default function TermsPage() {
   return (
-    <div className="mx-auto max-w-3xl space-y-10 px-4 pb-12 pt-8 text-ink sm:px-6 sm:pt-16">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([
-            breadcrumbsJsonLd([
-              { name: "Home", path: "/" },
-              { name: "Terms of Service", path: "/terms" },
-            ]),
-          ]),
-        }}
-      />
-
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-[-0.03em] sm:text-4xl">
-          Terms of Service
-        </h1>
-        <p className="text-sm text-muted">
-          Last updated: October 2026
+    <LegalPage
+      title="Terms of Service"
+      path="/terms"
+      updated="December 2026"
+      intro={
+        <p>
+          These terms apply when you use ruxs.in and the RUXs app, operated by RUXs, Ranchi, Jharkhand, India (&ldquo;RUXs&rdquo;, &ldquo;we&rdquo;). By using RUXs you agree to them.
         </p>
-      </div>
+      }
+    >
+      <section className="space-y-2">
+        <h2>1. What RUXs is</h2>
+        <p>
+          RUXs is a marketplace and a set of software tools for independent local businesses: tiffin kitchens, water suppliers, dairies, local stores, gift sellers, fitness trainers, physiotherapists, mehndi artists and kids&apos; class, workshop and learning-kit providers. Merchants use RUXs to manage their listings, orders, bookings, subscriptions, delivery run sheets and customer accounts.
+        </p>
+        <p>
+          RUXs is not a caterer, water supplier, clinic, trainer or class provider. Each independent provider is solely responsible for the service they provide, including meal preparation, water quality, hygiene, delivery, instruction, and the supervision and safety of children in their care.
+        </p>
+        <p>
+          The <strong>RUXs Store</strong> is the one exception: RUXs itself sells the kids&apos; kits and supplies listed there, sets their prices and is responsible for those orders. It ships across India; see the <Link href="/shipping-policy">shipping policy</Link>.
+        </p>
+      </section>
 
-      <div className="max-w-[70ch] space-y-8 text-base leading-relaxed text-ink/80">
-        <section className="space-y-2">
-          <h2 className="text-lg font-semibold text-ink">1. Software Role & Disclaimers</h2>
-          <p>
-            RUXs is a marketplace and set of software tools for independent local businesses: tiffin kitchens, water suppliers, dairies, local stores, gift sellers, fitness trainers, physiotherapists, mehndi artists and kids&apos; class, workshop and learning-kit providers. Merchants use RUXs to manage their listings, orders, bookings, subscriptions, delivery run sheets and customer khatas. RUXs is not a food caterer, water filtration provider, clinic, trainer or class provider. Each independent vendor remains solely responsible for the service they provide, including meal preparation, water purification, hygiene, delivery, instruction, and the supervision and safety of children in their care.
-          </p>
-          <p>
-            The RUXs Store is the one exception: RUXs itself sells the kids&apos; kits and supplies listed there, sets their prices, and is responsible for fulfilling those orders. It delivers in Ranchi for now.
-          </p>
-        </section>
+      <section className="space-y-2">
+        <h2>2. Your account</h2>
+        <ul>
+          <li>You must be 18 or older to create an account. Parents and guardians book for their children from their own account.</li>
+          <li>Give accurate details, especially your address and phone number, and keep your sign-in secure. You are responsible for activity on your account.</li>
+        </ul>
+      </section>
 
-        <section className="space-y-2">
-          <h2 className="text-lg font-semibold text-ink">2. Khata & Ledger Accounting</h2>
-          <p>
-            All financial calculations within RUXs are executed using immutable, append-only integer paise. Entries once committed cannot be edited or deleted; corrections are handled exclusively via new reversing adjustment entries. Monthly bills are calculated directly from ledger transactions.
-          </p>
-        </section>
+      <section className="space-y-2">
+        <h2>3. Prices, bills and payments</h2>
+        <ul>
+          <li>Each provider sets its own prices, service area, schedule, cutoff times and terms, shown before you order, subscribe or book. RUXs Store prices are set by RUXs.</li>
+          <li>Pay-on-delivery and monthly-bill payments are made directly to the provider, and RUXs takes no commission on them.</li>
+          <li>Online payments are processed by Razorpay. Where a provider accepts online payments, RUXs keeps a fee from the provider&apos;s share; it is shown at checkout and you do not pay extra.</li>
+          <li>Monthly bills are worked out from recorded deliveries. Billing records are never edited after the fact; any correction is added as a new, visible entry.</li>
+        </ul>
+      </section>
 
-        <section className="space-y-2">
-          <h2 className="text-lg font-semibold text-ink">3. Payments & Commission</h2>
-          <p>
-            RUXs charges no commission on pay-on-delivery or monthly-bill orders, which are paid directly to the vendor. Online payments are processed by Razorpay and may carry a small fee, shown before you pay. Questions about a vendor&apos;s service, refunds or bank failures on vendor orders are settled between the household and the vendor; you can also raise a support ticket in the app. Payments and refunds for RUXs Store orders are handled by RUXs.
-          </p>
-        </section>
+      <section className="space-y-2">
+        <h2>4. Cancellations, returns and refunds</h2>
+        <p>
+          Cancellations, returns and refunds follow our <Link href="/refund-policy">refund and cancellation policy</Link>. Questions about a provider&apos;s service are first settled between you and the provider; you can raise a support ticket in the app and we will help.
+        </p>
+      </section>
 
-        <section className="space-y-2">
-          <h2 className="text-lg font-semibold text-ink">4. Acceptable Use & Account Suspension</h2>
-          <p>
-            Vendors must maintain valid local registrations and deliver legitimate services. Kids&apos; activity providers must pass RUXs review before they can take bookings. Any abuse, harassment, fraudulent claims, or unauthorized spamming will result in immediate suspension of vendor access by the platform admin.
-          </p>
-        </section>
+      <section className="space-y-2">
+        <h2>5. Merchants and providers</h2>
+        <ul>
+          <li>Merchants must hold any licences and registrations their business needs, describe their offer honestly and deliver what they sell.</li>
+          <li>Kids&apos; activity providers must pass RUXs review before they can take bookings.</li>
+          <li>Merchants may use customer details only to serve the orders and bookings made through RUXs.</li>
+        </ul>
+      </section>
 
-        <section className="space-y-2">
-          <h2 className="text-lg font-semibold text-ink">5. Contact</h2>
-          <p>
-            For questions about these terms or software billing, contact us at adminruxs@gmail.com or WhatsApp 9610201507 (Contact Only on WhatsApp).
-          </p>
-        </section>
-      </div>
+      <section className="space-y-2">
+        <h2>6. Acceptable use</h2>
+        <p>
+          Do not misuse RUXs: no fraud, false orders or claims, harassment, spam, or attempts to break or overload the service. We may suspend or close an account, merchant or listing that breaks these terms.
+        </p>
+      </section>
 
-      <div className="border-t border-line pt-6 text-sm">
-        <Link href="/" className="inline-flex min-h-11 items-center font-semibold text-accent underline-offset-4 hover:underline">
-          Back to RUXs home
-        </Link>
-      </div>
-    </div>
+      <section className="space-y-2">
+        <h2>7. Liability</h2>
+        <p>
+          We work to keep RUXs available and accurate, but the service is provided as it is. To the extent the law allows, RUXs is not liable for a provider&apos;s service, or for indirect or consequential losses. Nothing in these terms limits rights you have under the Consumer Protection Act, 2019 or other Indian law.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2>8. Governing law</h2>
+        <p>
+          These terms are governed by the laws of India. Disputes are subject to the courts at Ranchi, Jharkhand.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2>9. Changes and contact</h2>
+        <p>
+          We may update these terms; the date at the top shows the latest version. For questions about these terms, <SupportContacts />. See also our <Link href="/privacy">privacy policy</Link>.
+        </p>
+      </section>
+    </LegalPage>
   );
 }

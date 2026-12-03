@@ -104,7 +104,7 @@ export default async function TicketsPage() {
   return (
     <ActivityScreen header={<ScreenHeader title="Help and support" back="/app/account" backLabel="Back to Account" />}>
       {tickets.length === 0 ? (
-        <AppEmptyState icon={LifeBuoy} title="No tickets yet" body="A problem with an order, a delivery or a bill? Tell us and we follow up." action={newTicket} />
+        <AppEmptyState icon={LifeBuoy} title="No tickets yet" body="A problem with an order, a delivery or a bill? Tell us and we'll follow up." action={newTicket} />
       ) : (
         <>
           {newTicket}

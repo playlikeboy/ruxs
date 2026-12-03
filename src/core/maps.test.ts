@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { directionsUrl, isShortMapsLink, parseMapsCoordinates } from "./maps";
+import { directionsUrl, isHttpsMapsLink, isShortMapsLink, parseMapsCoordinates } from "./maps";
 
 describe("Google Maps links", () => {
   it("prefers the place pin over the map centre", () => {
@@ -27,5 +27,20 @@ describe("Google Maps links", () => {
     expect(isShortMapsLink("https://maps.app.goo.gl/AbC123")).toBe(true);
     expect(isShortMapsLink("https://www.google.com/maps/@1,2,3z")).toBe(false);
     expect(directionsUrl({ latitude: 23.1, longitude: 85.2 })).toBe("https://www.google.com/maps/dir/?api=1&destination=23.1,85.2");
+  });
+});
+
+describe("isHttpsMapsLink", () => {
+  it("accepts exact Google Maps hosts over https", () => {
+    expect(isHttpsMapsLink("https://maps.app.goo.gl/AbC123")).toBe(true);
+    expect(isHttpsMapsLink("https://www.google.com/maps/place/x")).toBe(true);
+  });
+  it("rejects look-alike hosts, other schemes and credentials", () => {
+    expect(isHttpsMapsLink("https://x.google.evil.com/")).toBe(false);
+    expect(isHttpsMapsLink("https://google.com.evil.com/maps")).toBe(false);
+    expect(isHttpsMapsLink("http://www.google.com/maps")).toBe(false);
+    expect(isHttpsMapsLink("javascript:alert(1)")).toBe(false);
+    expect(isHttpsMapsLink("https://user@www.google.com/maps")).toBe(false);
+    expect(isHttpsMapsLink("not a url")).toBe(false);
   });
 });

@@ -4,7 +4,7 @@ import { getVendorTickets } from "@/features/support/queries";
 import { AdminTicketRow } from "@/features/support/components/admin-ticket-row";
 import { ShieldCheck } from "lucide-react";
 
-export const metadata = { title: "Customer Disputes & Issues · Merchant Panel" };
+export const metadata = { title: "Disputes" };
 
 export default async function VendorDisputesPage({
   params,

@@ -197,8 +197,8 @@ export default async function StorePage({ params }: { params: Promise<{ slug: st
                               href={`/app/store/${vendor.slug}/subscribe/${item.id}`}
                               className="-ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-ui-control px-1 text-ui-body font-semibold text-accent hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                             >
-                              <Repeat className="h-4 w-4" aria-hidden="true" /> Subscribe daily
-                              <span className="sr-only"> to {item.name}</span>
+                              <Repeat className="h-4 w-4" aria-hidden="true" /> Start a plan
+                              <span className="sr-only"> for {item.name}</span>
                             </Link>
                           )}
                         </div>

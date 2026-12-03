@@ -356,10 +356,22 @@ describe("Kids Activities & Learning Domain Integration Tests", () => {
       .returning({ id: kidsPassPurchases.id });
     const purchaseId = paid!.id;
 
+    // Each credit pays for one of guardian 1's sessions.
+    const targets = await scriptDb
+      .insert(kidsWorkshopEnrollments)
+      .values([1, 2, 3].map(() => ({ workshopId, childId: child1Id, guardianUserId: guardian1, status: "waitlisted", priceSnapshotPaise: 0 })))
+      .returning({ id: kidsWorkshopEnrollments.id });
+    const [t1, t2, t3] = targets.map((t) => t.id);
+
+    // A credit must name the session it pays for.
+    const noTarget = await redeemPassCredit({ guardianUserId: guardian1, purchaseId, clientKey: `pass-redemption-none-${ts}` });
+    expect(noTarget.ok).toBe(false);
+
     // 2. Redeem 1 credit
     const r1 = await redeemPassCredit({
       guardianUserId: guardian1,
       purchaseId,
+      enrollmentId: t1,
       clientKey: `pass-redemption-1-${ts}`,
     });
     expect(r1.ok).toBe(true);
@@ -375,6 +387,7 @@ describe("Kids Activities & Learning Domain Integration Tests", () => {
     const rDuplicate = await redeemPassCredit({
       guardianUserId: guardian1,
       purchaseId,
+      enrollmentId: t1,
       clientKey: `pass-redemption-1-${ts}`,
     });
     expect(rDuplicate.ok).toBe(true);
@@ -385,10 +398,15 @@ describe("Kids Activities & Learning Domain Integration Tests", () => {
       .where(eq(kidsPassPurchases.id, purchaseId));
     expect(pRowDup?.remainingCredits).toBe(1); // Still 1!
 
+    // The same session with a new key must not spend a second credit.
+    const rSameSession = await redeemPassCredit({ guardianUserId: guardian1, purchaseId, enrollmentId: t1, clientKey: `pass-redemption-again-${ts}` });
+    expect(rSameSession.ok).toBe(false);
+
     // 4. Redeem second credit
     const r2 = await redeemPassCredit({
       guardianUserId: guardian1,
       purchaseId,
+      enrollmentId: t2,
       clientKey: `pass-redemption-2-${ts}`,
     });
     expect(r2.ok).toBe(true);
@@ -403,6 +421,7 @@ describe("Kids Activities & Learning Domain Integration Tests", () => {
     const r3 = await redeemPassCredit({
       guardianUserId: guardian1,
       purchaseId,
+      enrollmentId: t3,
       clientKey: `pass-redemption-3-${ts}`,
     });
     expect(r3.ok).toBe(false);

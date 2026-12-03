@@ -169,7 +169,7 @@ Vikram Patel, 9811122233, Mantri Espana, Wing 2, 8, 804`;
               placeholder="e.g. Rahul Sharma"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+              className="min-h-11 w-full px-3 py-2 text-base bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
             />
           </div>
 
@@ -184,7 +184,7 @@ Vikram Patel, 9811122233, Mantri Espana, Wing 2, 8, 804`;
               placeholder="+919876543210"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent font-mono"
+              className="min-h-11 w-full px-3 py-2 text-base bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent font-mono"
             />
           </div>
 
@@ -199,7 +199,7 @@ Vikram Patel, 9811122233, Mantri Espana, Wing 2, 8, 804`;
               placeholder="e.g. Green Glen Layout"
               value={society}
               onChange={(e) => setSociety(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+              className="min-h-11 w-full px-3 py-2 text-base bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
             />
           </div>
 
@@ -214,7 +214,7 @@ Vikram Patel, 9811122233, Mantri Espana, Wing 2, 8, 804`;
                 placeholder="A"
                 value={tower}
                 onChange={(e) => setTower(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+                className="min-h-11 w-full px-3 py-2 text-base bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
               />
             </div>
             <div>
@@ -227,7 +227,7 @@ Vikram Patel, 9811122233, Mantri Espana, Wing 2, 8, 804`;
                 placeholder="3"
                 value={floor}
                 onChange={(e) => setFloor(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent font-mono"
+                className="min-h-11 w-full px-3 py-2 text-base bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent font-mono"
               />
             </div>
             <div>
@@ -241,7 +241,7 @@ Vikram Patel, 9811122233, Mantri Espana, Wing 2, 8, 804`;
                 placeholder="302"
                 value={flat}
                 onChange={(e) => setFlat(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent font-mono"
+                className="min-h-11 w-full px-3 py-2 text-base bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent font-mono"
               />
             </div>
           </div>
@@ -279,7 +279,7 @@ Vikram Patel, 9811122233, Mantri Espana, Wing 2, 8, 804`;
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
               placeholder={sampleCsv}
-              className="w-full px-3 py-2 text-xs font-mono bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent leading-relaxed"
+              className="w-full px-3 py-2 text-base font-mono bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent leading-relaxed"
             />
           </div>
 

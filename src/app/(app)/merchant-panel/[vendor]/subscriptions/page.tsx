@@ -9,6 +9,10 @@ import { Badge } from "@/components/ui/badge";
 
 export const metadata = { title: "Subscriptions" };
 
+const dayFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+/** "2026-10-01" as "1 Oct 2026"; service dates are plain calendar days. */
+const fmtDay = (d: string) => dayFmt.format(new Date(`${d}T00:00:00Z`));
+
 export default async function SubscriptionsPage({ params }: { params: Promise<{ vendor: string }> }) {
   const { vendor: slug } = await params;
   await requireVendorModule(slug, "subscriptions", ["owner", "staff"]);
@@ -67,7 +71,7 @@ export default async function SubscriptionsPage({ params }: { params: Promise<{ 
                           {r.subscription.qty} × {r.product.name} · <span className="uppercase text-muted">{r.subscription.days.length === 7 ? "daily" : r.subscription.days.join(" ")}</span>
                         </p>
                         <p className="text-xs text-muted">
-                          from {r.subscription.startsOn}{r.subscription.endsOn ? ` to ${r.subscription.endsOn}` : ""}
+                          From {fmtDay(r.subscription.startsOn)}{r.subscription.endsOn ? ` to ${fmtDay(r.subscription.endsOn)}` : ""}
                         </p>
                       </div>
                       <span className="shrink-0 text-sm font-bold tabular-nums text-ink">{formatINR(r.product.pricePaise * r.subscription.qty)}</span>

@@ -83,12 +83,12 @@ export function AdminPayoutsExport({
     <div className="flex items-center gap-2">
       <ExportButton
         filename="ruxs-payout-balances"
-        title="Export Balances"
+        title="Export balances"
         getData={getExportData}
       />
       <ExportButton
         filename="ruxs-withdrawal-requests"
-        title="Export Requests"
+        title="Export requests"
         getData={getRequestsExportData}
       />
     </div>

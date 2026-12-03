@@ -1,7 +1,7 @@
 import { UiIcon } from "@/components/ui/app-icon";
 import { ArrowRight } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
-import { buildMetadata, breadcrumbsJsonLd } from "@/lib/seo";
+import { buildMetadata, breadcrumbsJsonLd, jsonLdHtml } from "@/lib/seo";
 import { WaterCanIllustration } from "@/components/marketing/illustrations";
 
 export const metadata = buildMetadata({
@@ -17,7 +17,7 @@ export default function ForWaterSuppliersPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify([
+          __html: jsonLdHtml([
             breadcrumbsJsonLd([
               { name: "Home", path: "/" },
               { name: "Water-Can Delivery", path: "/for/water-suppliers" },
@@ -92,7 +92,7 @@ export default function ForWaterSuppliersPage() {
             <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Supply water to local homes?</h2>
             <p className="max-w-2xl text-sm leading-6 text-muted">Manage your own products and pricing, customer subscriptions, delivery runs, empty-can returns and billing in the merchant workspace.</p>
           </div>
-          <ButtonLink href="/merchant-panel" className="shrink-0 px-5">Open merchant portal <ArrowRight className="h-4 w-4" aria-hidden="true" /></ButtonLink>
+          <ButtonLink href="/apply" className="shrink-0 px-5">Apply as business <ArrowRight className="h-4 w-4" aria-hidden="true" /></ButtonLink>
         </div>
       </section>
     </div>

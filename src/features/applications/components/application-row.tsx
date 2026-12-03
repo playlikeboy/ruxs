@@ -9,6 +9,9 @@ import { cn } from "@/components/ui/cn";
 import { inputClass } from "@/components/ui/field";
 import { adminUpdateApplication } from "@/features/applications/actions";
 
+// Same words as the Applications tabs ("Called", not the stored "contacted").
+const STATUS_LABEL: Record<string, string> = { new: "New", contacted: "Called", approved: "Approved", rejected: "Rejected" };
+
 const STATUS_STYLE: Record<string, string> = {
   new: "bg-butter text-warn",
   contacted: "bg-sky text-ink",
@@ -49,10 +52,10 @@ export function ApplicationRow({ a }: { a: ApplicationRowData }) {
         <div className="min-w-0">
           <p className="text-base font-semibold text-ink">{a.businessName}</p>
           <p className="text-sm text-muted">
-            {a.categoryLabel ?? "Other"} · {a.area}, {a.city} · {a.ownerName} · {new Date(a.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+            {a.categoryLabel ?? "Other"} · {a.area}, {a.city} · {a.ownerName} · {new Date(a.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}
           </p>
         </div>
-        <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold capitalize", STATUS_STYLE[a.status])}>{a.status}</span>
+        <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", STATUS_STYLE[a.status])}>{STATUS_LABEL[a.status] ?? a.status}</span>
       </div>
       {a.details && <p className="text-sm leading-relaxed text-ink">{a.details}</p>}
       <div className="flex flex-wrap items-center gap-2">

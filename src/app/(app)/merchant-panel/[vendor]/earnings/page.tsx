@@ -88,7 +88,7 @@ export default async function EarningsPage({ params }: { params: Promise<{ vendo
                     {payment.purpose === "dues"
                       ? "Bill payment"
                       : payment.purpose === "booking"
-                        ? `${serviceName ?? "Session"} · ${bookingNumber ?? ""} · ${bookingStatus?.replaceAll("_", "-") ?? ""}`
+                        ? `${serviceName ?? "Session"} · ${bookingNumber ?? ""} · ${bookingStatus?.replaceAll("_", " ") ?? ""}`
                         : `Order ${orderNumber ?? ""} · ${orderStatus ?? ""}`}
                     {payment.paidAt ? ` · ${dateFmt.format(payment.paidAt)}` : ""}
                   </p>

@@ -15,7 +15,7 @@ import { storeAgeBand } from "@/core/store";
 import type { StoreProductCard as Product } from "@/features/store/types";
 
 export const metadata: Metadata = {
-  title: "RUXs Store · RUXs Kids",
+  title: "RUXs Store",
   description: "DIY kits, robotics, science sets, art supplies and puzzles for children, sold and shipped by RUXs.",
 };
 

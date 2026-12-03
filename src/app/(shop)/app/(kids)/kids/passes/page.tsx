@@ -6,7 +6,7 @@ import { ScreenHeader } from "@/components/app-ui/screen-header";
 import { ActivityScreen } from "@/components/app-ui/screen";
 
 export const metadata: Metadata = {
-  title: "Passes · RUXs Kids",
+  title: "Passes",
   description: "Holiday and weekend session passes for kids classes and workshops.",
 };
 

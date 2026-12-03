@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ kind: str
   const config = categories.find((k) => k.id === kind);
   if (!config) return { title: "Category" };
   return {
-    title: `${config.label} Near You`,
+    title: `${config.label} near you`,
     description: `${config.blurb}. Order or book directly from local neighbourhood providers on RUXs.`,
     openGraph: {
       title: `${config.label} · RUXs`,

@@ -1,26 +1,26 @@
 import type { MetadataRoute } from "next";
+import { APP_URL } from "@/lib/app-url";
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://ruxs.in";
-
   return {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/about", "/pricing", "/for/", "/in/", "/privacy", "/terms", "/app/category/", "/app/store/"],
+        allow: "/",
+        // Signed-in and private areas. Sign-in pages stay crawlable so their noindex is seen.
         disallow: [
-          "/app/account",
-          "/app/cart",
-          "/app/orders",
-          "/app/plans",
-          "/app/bookings",
+          "/app/",
           "/c/",
-          "/merchant-panel",
-          "/admin",
+          "/merchant-panel/",
+          "/seller-portal/",
+          "/admin/",
+          "/onboarding",
+          "/handler/",
+          "/design-kit",
           "/api/",
         ],
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    sitemap: `${APP_URL}/sitemap.xml`,
   };
 }

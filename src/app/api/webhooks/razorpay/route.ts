@@ -14,6 +14,7 @@ const webhookEvent = z.object({
               id: z.string().min(1).optional(),
               order_id: z.string().min(1).nullish(),
               amount: z.number().int().nonnegative().optional(),
+              currency: z.string().optional(),
               error_description: z.string().nullish(),
             })
             .optional(),
@@ -58,6 +59,11 @@ export async function POST(request: Request) {
   const event = parsed.data;
 
   const payment = event.payload?.payment?.entity;
+  // Every order we create is in INR paise; anything else is not ours to settle.
+  if (payment?.currency && payment.currency !== "INR") {
+    console.error("[razorpay webhook] ignored non-INR payment", { orderId: payment.order_id ?? null });
+    return Response.json({ ok: true, ignored: true });
+  }
   if (payment?.order_id && payment.id && (await isStoreRazorpayOrder(payment.order_id))) {
     // RUXs Store orders have their own payments table, kept apart from vendor payouts.
     if (event.event === "payment.captured" || event.event === "order.paid") {

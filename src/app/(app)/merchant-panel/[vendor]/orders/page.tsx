@@ -15,6 +15,16 @@ export const metadata = { title: "Orders" };
 
 const timeFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", day: "numeric", month: "short" });
 
+/** What the rider does about money at the door, in words. */
+function paymentLabel(mode: string, status: string): string {
+  if (mode === "online") {
+    if (status === "paid") return "Paid online · do not collect";
+    if (status === "refunded") return "Refunded online · do not collect";
+    return "Refund due · do not collect";
+  }
+  return mode === "cod" ? "Collect on delivery" : "Add to monthly bill";
+}
+
 export default async function MerchantOrdersPage({
   params,
   searchParams,
@@ -79,7 +89,7 @@ export default async function MerchantOrdersPage({
                       href={mapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-8 items-center gap-1 rounded-control border border-line bg-surface px-2.5 text-xs font-semibold text-accent transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      className="inline-flex min-h-10 items-center gap-1 rounded-control border border-line bg-surface px-2.5 text-xs font-semibold text-accent transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                       Directions<span className="sr-only"> in Google Maps (opens in a new tab)</span>
@@ -88,7 +98,7 @@ export default async function MerchantOrdersPage({
                   {order.notes && <p className="text-warn">Note: {order.notes}</p>}
                 </div>
                 <div className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-muted">{order.paymentMode === "online" ? (order.paymentStatus === "paid" ? "Paid online · do not collect" : "Refund due · do not collect") : order.paymentMode === "cod" ? "Collect on delivery" : "Add to monthly bill"}</span>
+                  <span className="text-muted">{paymentLabel(order.paymentMode, order.paymentStatus)}</span>
                   <span className="shrink-0 text-base font-bold tabular-nums text-ink">{formatINR(order.totalPaise)}</span>
                 </div>
                 <OrderStatusButtons

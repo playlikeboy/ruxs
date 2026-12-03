@@ -65,6 +65,11 @@ export const vendors = pgTable(
       sql`${t.vendorType} in ('tiffin', 'water', 'milk', 'gifts', 'store', 'fitness', 'physio', 'mehndi', 'kids', 'kids_academics', 'kids_stem', 'kids_performing_arts', 'kids_arts_crafts', 'kids_school_projects', 'kids_camps', 'kids_sports_fitness', 'kids_life_skills', 'kids_products', 'kids_institutions')`
     ),
     index("vendors_vendor_type_idx").on(t.vendorType, t.status),
+    // priceBreakup() and the payout maths (commission at most 50%) throw outside these ranges. (0026)
+    check(
+      "vendors_pricing_check",
+      sql`${t.deliveryFeePaise} >= 0 and ${t.minOrderPaise} >= 0 and ${t.gstBps} between 0 and 2800 and ${t.discountBps} between 0 and 9000 and ${t.commissionBps} between 0 and 5000`
+    ),
   ]
 );
 

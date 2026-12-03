@@ -1,11 +1,15 @@
 import { z } from "zod";
 import { GST_RATES_BPS } from "@/core/pricing";
+import { isHttpsMapsLink } from "@/core/maps";
 
 export const inviteStaffSchema = z.object({
   slug: z.string().min(1),
   email: z.string().trim().toLowerCase().email("Valid email required").max(254),
   role: z.enum(["staff", "driver"]),
 });
+
+export const cancelInviteSchema = z.object({ slug: z.string().min(1), inviteId: z.string().min(1).max(64) });
+export const removeMemberSchema = z.object({ slug: z.string().min(1), userId: z.string().min(1).max(128) });
 
 /** Everything a vendor may change about their own business (not login, plan, fee or status). */
 export const storefrontSchema = z.object({
@@ -19,7 +23,8 @@ export const storefrontSchema = z.object({
     .string()
     .trim()
     .max(2000)
-    .refine((v) => v === "" || /^https:\/\/([a-z.]*\.)?(google\.[a-z.]+|goo\.gl|g\.co)\//.test(v), "Use a Google Maps link")
+    // Exact Google hosts only: a loose pattern let "https://x.google.evil.com/" through.
+    .refine((v) => v === "" || isHttpsMapsLink(v), "Use a Google Maps link")
     .optional(),
   description: z.string().trim().max(400).optional(),
   coverUrl: z

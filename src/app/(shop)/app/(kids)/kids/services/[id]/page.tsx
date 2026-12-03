@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const data = await getKidsServiceById(id);
   if (!data) return { title: "Class not found" };
   return {
-    title: `${data.service.title} · RUXs Kids`,
+    title: data.service.title,
     description: data.service.description ?? `Book ${data.service.title} by ${data.vendor.name} on RUXs Kids.`,
   };
 }

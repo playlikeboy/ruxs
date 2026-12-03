@@ -8,7 +8,7 @@ import { ActivityScreen } from "@/components/app-ui/screen";
 import { ListGroup, ListRow } from "@/components/app-ui/list-row";
 
 export const metadata: Metadata = {
-  title: "Bookings · RUXs Kids",
+  title: "Kids bookings",
   description: "Class requests, upcoming sessions and workshop seats for your children.",
 };
 
@@ -20,8 +20,8 @@ export default async function KidsBookingsPage({ searchParams }: { searchParams:
   return (
     <ActivityScreen tone="kids" header={<ScreenHeader tone="kids" title="Kids bookings" back="/app/account" backLabel="Back to Account" />}>
       <BookingsManager initialBookings={bookings} initialEnrollments={enrollments} view={view} />
-      <ListGroup tone="kids" label="Other bookings">
-        <ListRow tone="kids" icon={CalendarRange} title="Other bookings" sub="Sessions with other providers" href="/app/bookings" />
+      <ListGroup tone="kids" label="Other sessions">
+        <ListRow tone="kids" icon={CalendarRange} title="Sessions" sub="Trainers, physio and other services" href="/app/bookings" />
       </ListGroup>
     </ActivityScreen>
   );

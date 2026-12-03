@@ -13,7 +13,7 @@ import { AppButtonLink } from "@/components/app-ui/button";
 import { formatINR } from "@/core/money";
 import type { StoreOrderSummary } from "@/features/store/types";
 
-export const metadata: Metadata = { title: "Store orders · RUXs" };
+export const metadata: Metadata = { title: "RUXs Store orders" };
 
 const dateFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 

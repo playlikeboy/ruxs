@@ -1,4 +1,10 @@
+import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui/button";
+
+export const metadata: Metadata = {
+  // Next adds <meta name="robots" content="noindex"> to 404 responses itself.
+  title: "Page not found",
+};
 
 export default function NotFound() {
   return (

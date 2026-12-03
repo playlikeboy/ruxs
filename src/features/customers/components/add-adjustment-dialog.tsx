@@ -21,6 +21,8 @@ export function AddAdjustmentDialog({
   const [isCredit, setIsCredit] = useState(false); // false = charge (+), true = discount/credit (-)
   const [amountRupees, setAmountRupees] = useState("");
   const [notes, setNotes] = useState("");
+  // Same id on a retry of this adjustment, a new one after it is saved.
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const titleId = useId();
 
   // Escape closes the dialog, like any modal.
@@ -54,6 +56,7 @@ export function AddAdjustmentDialog({
         customerId,
         amountRupees: finalAmount,
         notes: notes.trim(),
+        requestId,
       });
 
       if (!res.ok) {
@@ -63,6 +66,7 @@ export function AddAdjustmentDialog({
         setIsOpen(false);
         setAmountRupees("");
         setNotes("");
+        setRequestId(crypto.randomUUID());
       }
     });
   };
@@ -160,7 +164,7 @@ export function AddAdjustmentDialog({
                   placeholder="e.g. Waived meal fee / extra deposit"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+                  className="min-h-11 w-full px-3 py-2 text-base bg-surface border border-line rounded-control text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
                 />
               </div>
 
