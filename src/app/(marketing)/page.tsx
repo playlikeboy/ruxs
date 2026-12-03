@@ -8,6 +8,7 @@ import { AppPreview } from "@/components/marketing/app-preview";
 import { NeighbourhoodScene } from "@/components/marketing/neighbourhood-scene";
 import { SkipDemo } from "@/components/marketing/skip-demo";
 import { StoreShelf } from "@/components/marketing/store-shelf";
+import { VideoFilm, launchFilm } from "@/components/marketing/video-film";
 import { everydayRail, faqs, kidsFacts, kidsRail } from "@/components/marketing/home-content";
 
 export const metadata = buildMetadata({
@@ -66,6 +67,19 @@ export default function HomePage() {
           </div>
           <AppPreview className="mx-auto lg:mx-24 lg:self-end" />
         </div>
+      </section>
+
+      {/* Launch film */}
+      <section aria-labelledby="film-title" className="mx-auto mt-20 max-w-5xl px-4 sm:px-6 lg:mt-28">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+          <h2 id="film-title" className={sectionHeading}>
+            See RUXs in 60 seconds.
+          </h2>
+          <Link href="/about#videos" className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-accent hover:underline">
+            About RUXs and more videos <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+        <VideoFilm film={launchFilm} />
       </section>
 
       {/* Kids Zone */}

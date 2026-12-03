@@ -55,7 +55,9 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/api') ||
     url.pathname.startsWith('/handler') ||
     url.pathname.startsWith('/merchant-panel') ||
-    url.pathname.startsWith('/admin')
+    url.pathname.startsWith('/admin') ||
+    // Videos use HTTP range requests; let the browser stream them directly.
+    url.pathname.startsWith('/videos/')
   ) {
     return;
   }

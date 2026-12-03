@@ -12,6 +12,7 @@ import {
   TiffinDabbaIllustration,
   WaterCanIllustration,
 } from "@/components/marketing/illustrations";
+import { VideoFilm, launchFilm, merchantGuide, parentsGuide } from "@/components/marketing/video-film";
 
 export const metadata = buildMetadata({
   title: "About RUXs — Kids' Classes, Kits and Everyday Services Near You",
@@ -44,7 +45,7 @@ const features = [
   },
   {
     title: "The RUXs Store",
-    text: "Our own shop for DIY kits, robotics and science kits, art and painting supplies and puzzles. Delivering in Ranchi for now.",
+    text: "Our own shop for DIY kits, robotics and science kits, art and painting supplies and puzzles. Shipped across India by RUXs.",
     illustration: <AppIcon name="kids-kits" className="h-9 w-9 text-accent" />,
     tint: "bg-peach",
   },
@@ -153,7 +154,30 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="border-y border-line bg-surface">
+      <section id="videos" aria-labelledby="videos-title" className="scroll-mt-20 border-y border-line bg-surface">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+          <h2 id="videos-title" className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">Watch and learn</h2>
+          <p className="mt-3 max-w-2xl text-sm leading-7 text-muted sm:text-base">Our launch film, plus two short guides in Hindi: one for parents using the app, one for businesses joining RUXs.</p>
+          <div className="mt-9">
+            <VideoFilm film={launchFilm} />
+            <h3 className="mt-3 text-base font-semibold text-ink">RUXs launch film</h3>
+          </div>
+          <div className="mt-10 grid gap-8 md:grid-cols-2">
+            <div>
+              <VideoFilm film={parentsGuide} />
+              <h3 className="mt-3 text-base font-semibold text-ink">For parents: using the RUXs app</h3>
+              <p className="mt-1 text-sm leading-6 text-muted">Find a class by age, order a kit from the RUXs Store, use the Bag, and manage daily plans.</p>
+            </div>
+            <div>
+              <VideoFilm film={merchantGuide} />
+              <h3 className="mt-3 text-base font-semibold text-ink">For businesses: getting started</h3>
+              <p className="mt-1 text-sm leading-6 text-muted">Apply, set up your storefront and menu, and run orders, plans and bills from the merchant panel.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="border-b border-line bg-surface">
         <div className="mx-auto grid max-w-6xl gap-6 px-4 py-9 sm:grid-cols-3 sm:gap-10 sm:px-6 sm:py-12">
           <div><p className="text-sm font-semibold text-ink">For households</p><p className="mt-1 text-sm leading-6 text-muted">Find kids&apos; classes, learning kits and everyday services from local merchants.</p></div>
           <div><p className="text-sm font-semibold text-ink">For independent merchants</p><p className="mt-1 text-sm leading-6 text-muted">Operate your business with your own catalogue, customers and delivery routines.</p></div>
