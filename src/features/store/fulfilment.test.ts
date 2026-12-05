@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { buildPartnerOrderEmail } from "./fulfilment";
+import { buildPartnerCancelEmail, buildPartnerOrderEmail } from "./fulfilment";
 
 const base = {
   orderNumber: "RS-2611-0042",
@@ -63,5 +63,24 @@ describe("buildPartnerOrderEmail", () => {
     expect(e.html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
     expect(e.html).toContain("&amp; Sons");
     expect(e.html).toContain("&lt;b&gt;urgent&lt;/b&gt;");
+  });
+});
+
+describe("buildPartnerCancelEmail", () => {
+  it("tells the partner not to ship, with their own reference", () => {
+    const e = buildPartnerCancelEmail({ orderNumber: "RS-2611-0042", partnerName: "Test Logistics", partnerRef: "TL-99" });
+    expect(e.subject).toBe("CANCELLED: RUXs order RS-2611-0042. Do not ship");
+    for (const part of [e.html, e.text]) {
+      expect(part).toContain("RS-2611-0042");
+      expect(part).toContain("TL-99");
+      expect(part).toContain("do not pack or ship");
+    }
+  });
+
+  it("carries no household details and escapes what it prints", () => {
+    const e = buildPartnerCancelEmail({ orderNumber: "RS-1", partnerName: '<b onmouseover="x">Evil</b>', partnerRef: null });
+    expect(e.html).not.toContain("<b onmouseover");
+    expect(e.html).toContain("&lt;b");
+    expect(e.text).not.toContain("your reference");
   });
 });

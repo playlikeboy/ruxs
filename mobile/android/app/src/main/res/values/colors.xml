@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- From DESIGN.md: bg (warm paper), accent (terracotta), brand-deep (forest). -->
+    <color name="ruxs_surface">#FFFDF8</color>
+    <color name="ruxs_accent">#BD4B2A</color>
+    <color name="ruxs_brand_deep">#07583F</color>
+    <!-- The cream painted into the brand mark; used behind the icon so no edge shows. -->
+    <color name="ruxs_icon_cream">#FDFBF2</color>
+    <color name="colorPrimary">@color/ruxs_surface</color>
+    <color name="colorPrimaryDark">@color/ruxs_surface</color>
+    <color name="colorAccent">@color/ruxs_accent</color>
+</resources>

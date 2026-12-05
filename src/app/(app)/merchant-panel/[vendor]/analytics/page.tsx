@@ -1,121 +1,99 @@
+import { Suspense } from "react";
+import { WEEKDAYS } from "@/core/analytics";
+import { todayIST } from "@/core/time";
 import { requireVendorModule } from "@/lib/auth/session";
-import { formatINR } from "@/core/money";
-import { getVendorAnalytics } from "@/features/analytics/queries";
 import { PageHeader } from "@/components/ui/card";
+import { AnalyticsFilterBar, type FilterField } from "@/features/analytics/components/filter-bar";
+import { MerchantCohortSection, MerchantItemsSection, MerchantMainSection, MerchantMiscSection } from "@/features/analytics/components/merchant-sections";
+import { KpiSkeleton, SectionSkeleton } from "@/features/analytics/components/section-skeleton";
+import {
+  MERCHANT_KIND_LABELS,
+  MERCHANT_PARAM_KEYS,
+  MERCHANT_SPLITS,
+  MERCHANT_SPLIT_LABELS,
+  PAY_METHOD_LABELS,
+  STATUS_GROUPS,
+  STATUS_GROUP_LABELS,
+  parseMerchantFilters,
+  withParams,
+  type SearchParams,
+} from "@/features/analytics/filters";
+import { getMerchantAnalyticsCohorts, getMerchantAnalyticsItems, getMerchantAnalyticsMain, getMerchantAnalyticsMisc, getMerchantAnalyticsOptions } from "@/features/analytics/merchant-queries";
+import { merchantFlavour } from "@/features/analytics/merchant-view";
 
 export const metadata = { title: "Analytics" };
 
-const dayFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
-const fmtDay = (d: string) => dayFmt.format(new Date(`${d}T00:00:00Z`));
-
-export default async function AnalyticsPage({
-  params,
-}: {
-  params: Promise<{ vendor: string }>;
-}) {
+export default async function AnalyticsPage({ params, searchParams }: { params: Promise<{ vendor: string }>; searchParams: Promise<SearchParams> }) {
   const { vendor: slug } = await params;
-  await requireVendorModule(slug, "analytics", ["owner", "staff"]);
-  const data = await getVendorAnalytics(slug);
+  // The slug only picks the vendor; every query scopes by the vendorId this guard resolves.
+  const access = await requireVendorModule(slug, "analytics", ["owner", "staff"]);
+  const flavour = merchantFlavour(access.vendorType);
+  const sp = await searchParams;
+  const parsed = parseMerchantFilters(sp, todayIST());
+  // A vendor with one order type has nothing to split by type: fall back to payment method.
+  const multiKind = flavour.kinds.length > 1;
+  const splits = MERCHANT_SPLITS.filter((s) => s !== "kind" || multiKind);
+  const filters = { ...parsed, split: splits.includes(parsed.split) ? parsed.split : ("pay" as const) };
+  const base = `/merchant-panel/${slug}/analytics`;
+  const options = await getMerchantAnalyticsOptions(slug);
 
-  const count = (status: string) =>
-    Number(data.byStatus.find((row) => row.status === status)?.orderCount ?? 0);
-  const units = (status: string) =>
-    Number(data.byStatus.find((row) => row.status === status)?.units ?? 0);
-  const deliveredValue = data.byStatus.reduce(
-    (sum, row) => sum + Number(row.deliveredValuePaise),
-    0
-  );
-  const totalOrders = data.byStatus.reduce(
-    (sum, row) => sum + Number(row.orderCount),
-    0
-  );
+  // One query at a time on the request's connection; each section streams in as its own finishes.
+  const main = getMerchantAnalyticsMain(slug, filters);
+  const items = main.then(() => getMerchantAnalyticsItems(slug, filters));
+  const misc = items.then(() => getMerchantAnalyticsMisc(slug, filters));
+  const cohorts = misc.then(() => getMerchantAnalyticsCohorts(slug, filters));
+  const exportHref = (table: string) => `${base}/export${withParams({ ...sp, table }, {}, [...MERCHANT_PARAM_KEYS, "table"])}`;
+
+  const fields: FilterField[] = [
+    { name: "item", label: flavour.items, value: filters.item, options: options.items.map((i) => ({ value: i.id, label: i.name })) },
+    ...(multiKind ? [{ name: "kind", label: flavour.hasPlans ? "Plan or one-time" : "Booking type", value: filters.kind, options: flavour.kinds.map((k) => ({ value: k, label: MERCHANT_KIND_LABELS[k] })) }] : []),
+    { name: "pay", label: "Payment method", value: filters.pay, options: flavour.payMethods.map((m) => ({ value: m, label: PAY_METHOD_LABELS[m] })) },
+    { name: "status", label: "Status", value: filters.status, options: STATUS_GROUPS.map((s) => ({ value: s, label: STATUS_GROUP_LABELS[s] })) },
+    { name: "dow", label: "Weekday", value: filters.dow, options: WEEKDAYS.map((d, i) => ({ value: String(i + 1), label: d })) },
+  ];
+  const sectionKey = JSON.stringify(filters);
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Analytics"
-        description={`Plan deliveries from ${fmtDay(data.fromDate)} to ${fmtDay(data.toDate)}. Value uses the price each delivered order was placed at, not payments received.`}
+        description={
+          flavour.booking
+            ? "Bookings, sales and clients for your practice. Sales are the booked prices of confirmed and completed bookings, not payments received."
+            : flavour.hasPlans
+              ? "Plan deliveries, one-time orders and sales. Sales use the price each order was placed at, not payments received."
+              : "Orders, sales and best sellers. Sales use the price each order was placed at, not payments received."
+        }
       />
-
-      <section aria-label="Last 30 days" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <div className="rounded-card border border-line bg-surface p-4">
-          <p className="text-xs text-muted">Orders created</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums text-ink">{totalOrders.toLocaleString("en-IN")}</p>
-          <p className="mt-1 text-xs text-muted">All statuses, 30 days</p>
-        </div>
-        <div className="rounded-card border border-line bg-surface p-4">
-          <p className="text-xs text-muted">Delivered orders</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums text-good">{count("delivered").toLocaleString("en-IN")}</p>
-          <p className="mt-1 text-xs text-muted">{units("delivered").toLocaleString("en-IN")} units delivered</p>
-        </div>
-        <div className="rounded-card border border-line bg-surface p-4">
-          <p className="text-xs text-muted">Still confirmed</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums text-ink">{count("confirmed").toLocaleString("en-IN")}</p>
-          <p className="mt-1 text-xs text-muted">Orders not yet closed</p>
-        </div>
-        <div className="rounded-card border border-line bg-surface p-4">
-          <p className="text-xs text-muted">Delivered value</p>
-          <p className="mt-2 break-words text-2xl font-semibold tabular-nums text-ink">{formatINR(deliveredValue)}</p>
-          <p className="mt-1 text-xs text-muted">Based on order-time prices</p>
-        </div>
-      </section>
-
-      <section className="rounded-card border border-line bg-surface p-4 sm:p-5">
-        <h2 className="text-base font-semibold text-ink">Status breakdown</h2>
-        {data.byStatus.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">There are no orders in this 30-day window yet.</p>
-        ) : (
-          <div className="mt-3 divide-y divide-line">
-            {data.byStatus.map((row) => (
-              <div key={row.status} className="flex items-center justify-between gap-4 py-3">
-                <span className="text-sm capitalize text-ink">{row.status.replaceAll("_", " ")}</span>
-                <div className="text-right">
-                  <p className="text-sm font-semibold tabular-nums text-ink">{Number(row.orderCount).toLocaleString("en-IN")} orders</p>
-                  <p className="text-xs text-muted">{Number(row.units).toLocaleString("en-IN")} units</p>
-                </div>
-              </div>
-            ))}
+      <AnalyticsFilterBar
+        basePath={base}
+        sp={sp}
+        keys={MERCHANT_PARAM_KEYS}
+        filters={filters}
+        split={filters.split}
+        splitOptions={splits.map((s) => ({ value: s, label: MERCHANT_SPLIT_LABELS[s] }))}
+        fields={fields}
+      />
+      <Suspense
+        key={`main:${sectionKey}`}
+        fallback={
+          <div className="space-y-6">
+            <KpiSkeleton />
+            <SectionSkeleton rows={2} />
           </div>
-        )}
-      </section>
-
-      <section className="rounded-card border border-line bg-surface p-4 sm:p-5">
-        <div>
-          <h2 className="text-base font-semibold text-ink">Product performance</h2>
-          <p className="mt-1 text-sm text-muted">Past orders keep their recorded unit price when you later change a product&apos;s price.</p>
-        </div>
-        {data.byProduct.length === 0 ? (
-          <p className="mt-4 text-sm text-muted">Product statistics will appear after orders are created.</p>
-        ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[620px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-line text-xs text-muted">
-                  <th scope="col" className="py-3 pr-4 font-medium">Product</th>
-                  <th scope="col" className="py-3 pr-4 font-medium">Shift</th>
-                  <th scope="col" className="py-3 pr-4 text-right font-medium">Orders</th>
-                  <th scope="col" className="py-3 pr-4 text-right font-medium">Units delivered</th>
-                  <th scope="col" className="py-3 text-right font-medium">Delivered value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.byProduct.map((product) => (
-                  <tr key={product.productId} className="border-b border-line last:border-0">
-                    <td className="py-3 pr-4">
-                      <p className="font-medium text-ink">{product.productName}</p>
-                      <p className="text-xs capitalize text-muted">{product.kind}</p>
-                    </td>
-                    <td className="py-3 pr-4 capitalize text-muted">{product.shift}</td>
-                    <td className="py-3 pr-4 text-right tabular-nums text-ink">{Number(product.orderCount).toLocaleString("en-IN")}</td>
-                    <td className="py-3 pr-4 text-right tabular-nums text-ink">{Number(product.deliveredUnits).toLocaleString("en-IN")}</td>
-                    <td className="py-3 text-right tabular-nums text-ink">{formatINR(Number(product.deliveredValuePaise))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+        }
+      >
+        <MerchantMainSection data={main} flavour={flavour} exportHref={exportHref} />
+      </Suspense>
+      <Suspense key={`items:${sectionKey}`} fallback={<SectionSkeleton rows={1} label="Loading best sellers" />}>
+        <MerchantItemsSection data={items} flavour={flavour} exportHref={exportHref} />
+      </Suspense>
+      <Suspense key={`misc:${sectionKey}`} fallback={<SectionSkeleton rows={1} label="Loading billing and reviews" />}>
+        <MerchantMiscSection data={misc} flavour={flavour} />
+      </Suspense>
+      <Suspense key={`cohort:${sectionKey}`} fallback={<SectionSkeleton rows={1} label="Loading retention" />}>
+        <MerchantCohortSection data={cohorts} flavour={flavour} exportHref={exportHref} />
+      </Suspense>
     </div>
   );
 }

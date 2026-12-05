@@ -88,6 +88,7 @@ export default function MarketingLayout({
                 <Link href="/app/category/gifts" className="hover:text-ink">Gifts &amp; hampers</Link>
                 <Link href="/app/category/mehndi" className="hover:text-ink">Mehndi &amp; henna</Link>
                 <Link href="/pricing" className="hover:text-ink">How pricing works</Link>
+                <Link href="/about#get-the-app" className="hover:text-ink">Get the Android app</Link>
               </nav>
             </div>
 

@@ -17,16 +17,11 @@ import {
 } from "@/core/kids/age-eligibility";
 import {
   calculateKidsBookingTotal,
-  canCancelKidsBooking,
   generateKidsBookingNumber,
   validateBookingWindow,
 } from "@/core/kids/booking-rules";
-import {
-  KIDS_AWAITING_PROVIDER,
-  canGuardianCancel,
-  canProviderComplete,
-  canProviderRespond,
-} from "@/core/kids/booking-status";
+import { KIDS_AWAITING_PROVIDER } from "@/core/kids/booking-status";
+import { cancelSession, closeSession, collectCash, respondToRequest } from "@/features/bookings/session-service";
 import { openSlots } from "@/core/booking";
 import { todayIST } from "@/core/time";
 
@@ -236,128 +231,53 @@ export async function createKidsBooking(input: CreateBookingInput) {
 }
 
 export async function cancelKidsBooking(input: { bookingId: string; guardianUserId: string; reason?: string }) {
-  const db = getDb();
-
-  const [booking] = await db
-    .select({
-      id: kidsServiceBookings.id,
-      vendorId: kidsServiceBookings.vendorId,
-      startsAt: kidsServiceBookings.startsAt,
-      status: kidsServiceBookings.bookingStatus,
-      paymentStatus: kidsServiceBookings.paymentStatus,
-    })
-    .from(kidsServiceBookings)
-    .where(
-      and(
-        eq(kidsServiceBookings.id, input.bookingId),
-        eq(kidsServiceBookings.guardianUserId, input.guardianUserId)
-      )
-    )
-    .limit(1);
-
-  if (!booking) {
-    return { ok: false as const, error: "Booking not found or unauthorized." };
+  const res = await cancelSession({
+    kind: "kids_booking",
+    id: input.bookingId,
+    scope: { actor: "household", userId: input.guardianUserId },
+    reason: input.reason || "Cancelled by guardian",
+  });
+  if (!res.ok) {
+    // One wording for anything the guardian cannot do any more.
+    return { ok: false as const, error: res.error === "Booking not found." ? "Booking not found or unauthorized." : res.error.startsWith("This booking just") ? res.error : "This session can no longer be cancelled." };
   }
-
-  if (booking.status === "cancelled") {
-    return { ok: true as const, message: "Booking was already cancelled." };
-  }
-
-  const [vendor] = await db
-    .select({ cancelCutoffHours: vendors.cancelCutoffHours })
-    .from(vendors)
-    .where(eq(vendors.id, booking.vendorId))
-    .limit(1);
-
-  const cutoff = vendor?.cancelCutoffHours ?? 3;
-  const cancelCheck = canCancelKidsBooking(booking.startsAt, cutoff);
-
-  if (!cancelCheck.canCancel || !canGuardianCancel(booking.status, booking.startsAt)) {
-    return { ok: false as const, error: "This session can no longer be cancelled." };
-  }
-
-  const nextPaymentStatus =
-    booking.paymentStatus === "paid" && cancelCheck.refundEligible
-      ? "refund_due"
-      : booking.paymentStatus;
-
-  const cancelled = await db
-    .update(kidsServiceBookings)
-    .set({
-      bookingStatus: "cancelled",
-      paymentStatus: nextPaymentStatus,
-      cancellationReason: input.reason || "Cancelled by guardian",
-      cancelledAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(kidsServiceBookings.id, booking.id), eq(kidsServiceBookings.bookingStatus, booking.status)))
-    .returning({ id: kidsServiceBookings.id });
-  if (cancelled.length === 0) {
-    return { ok: false as const, error: "This booking just changed. Refresh and try again." };
-  }
-
+  if (res.already) return { ok: true as const, message: "Booking was already cancelled." };
   return {
     ok: true as const,
-    refundEligible: cancelCheck.refundEligible,
+    /** False when the cancel came inside the provider's cutoff: the late-cancel charge applied. */
+    refundEligible: !res.late,
+    refundPaise: res.refundPaise,
+    chargedPaise: res.chargedPaise,
   };
 }
 
 type ProviderDecision = "accept" | "decline";
-type ProviderOutcome = "completed" | "cancelled";
+type ProviderOutcome = "completed" | "no_show" | "cancelled" | "collect_cash";
 
-/** Provider-side transitions. `vendorId` must come from requireVendorAccess(). */
+/**
+ * Provider-side transitions. `vendorId` must come from requireVendorAccess().
+ * `cashCollected: false` on "completed" leaves a pay-at-session class as "payment due".
+ */
 export async function transitionKidsBookingForProvider(input: {
   vendorId: string;
   bookingId: string;
   action: ProviderDecision | ProviderOutcome;
   reason?: string;
+  cashCollected?: boolean;
+  /** The signed-in member doing it, for the ledger's created_by. */
+  userId?: string;
 }) {
-  const db = getDb();
-  const [booking] = await db
-    .select({
-      id: kidsServiceBookings.id,
-      startsAt: kidsServiceBookings.startsAt,
-      status: kidsServiceBookings.bookingStatus,
-      paymentStatus: kidsServiceBookings.paymentStatus,
-    })
-    .from(kidsServiceBookings)
-    .where(and(eq(kidsServiceBookings.id, input.bookingId), eq(kidsServiceBookings.vendorId, input.vendorId)))
-    .limit(1);
-  if (!booking) return { ok: false as const, error: "Booking not found." };
-
-  const next = providerNextState(booking, input.action, input.reason);
-  if (!next) return { ok: false as const, error: "This booking has already changed. Refresh and try again." };
-
-  const [updated] = await db
-    .update(kidsServiceBookings)
-    .set({ ...next, updatedAt: new Date() })
-    .where(and(eq(kidsServiceBookings.id, booking.id), eq(kidsServiceBookings.bookingStatus, booking.status)))
-    .returning({ id: kidsServiceBookings.id });
-  if (!updated) return { ok: false as const, error: "This booking has already changed. Refresh and try again." };
+  const scope = { actor: "provider" as const, vendorId: input.vendorId, userId: input.userId ?? "provider" };
+  const id = input.bookingId;
+  const res =
+    input.action === "accept" || input.action === "decline"
+      ? await respondToRequest({ id, scope, decision: input.action, reason: input.reason })
+      : input.action === "cancelled"
+        ? await cancelSession({ kind: "kids_booking", id, scope, reason: input.reason })
+        : input.action === "collect_cash"
+          ? await collectCash({ kind: "kids_booking", id, scope })
+          : await closeSession({ kind: "kids_booking", id, scope, outcome: input.action === "completed" ? "attended" : "no_show", cashCollected: input.cashCollected });
+  if (!res.ok) return { ok: false as const, error: res.error };
+  if ("already" in res && res.already) return { ok: false as const, error: "This booking has already changed. Refresh and try again." };
   return { ok: true as const };
-}
-
-function providerNextState(
-  booking: { startsAt: Date; status: string; paymentStatus: string },
-  action: ProviderDecision | ProviderOutcome,
-  reason?: string
-) {
-  const cancelled = (fallback: string) => ({
-    bookingStatus: "cancelled",
-    cancellationReason: reason || fallback,
-    cancelledAt: new Date(),
-    ...(booking.paymentStatus === "paid" ? { paymentStatus: "refund_due" } : {}),
-  });
-  switch (action) {
-    case "accept":
-      return canProviderRespond(booking.status, booking.startsAt) ? { bookingStatus: "confirmed" } : null;
-    case "decline":
-      return canProviderRespond(booking.status, booking.startsAt) ? cancelled("Declined by the provider") : null;
-    case "completed":
-      return canProviderComplete(booking.status, booking.startsAt)
-        ? { bookingStatus: "completed", ...(booking.paymentStatus === "unpaid" ? { paymentStatus: "paid" } : {}) }
-        : null;
-    case "cancelled":
-      return booking.status === "confirmed" && booking.startsAt > new Date() ? cancelled("Cancelled by the provider") : null;
-  }
 }

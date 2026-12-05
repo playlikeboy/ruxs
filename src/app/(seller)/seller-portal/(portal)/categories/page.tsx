@@ -10,7 +10,7 @@ export default async function SellerCategoriesPage() {
   const categories = await getAdminStoreCategories();
   return (
     <div className={PAGE}>
-      <PageHeader title="Categories" description="The chips households see in the store. Hide a category instead of removing it; its products stay put." />
+      <PageHeader title="Categories" description="The chips households see in the store, in this order. Categories are never removed: hide one instead. Hiding a category also takes its products off sale until it is shown again." />
       <StoreCategoryEditor categories={categories} />
     </div>
   );

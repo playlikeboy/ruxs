@@ -46,7 +46,7 @@ const CATEGORY_META: Record<
   other: { label: "Other", icon: HelpCircle },
 };
 
-export function AdminOverviewClient({ data }: { data: AdminOverviewData }) {
+export function AdminOverviewClient({ data, categoryLabels = {} }: { data: AdminOverviewData; categoryLabels?: Record<string, string> }) {
   const getExportData = (): ExportData => {
     return {
       headers: ["Metric", "Value", "Notes"],
@@ -73,7 +73,8 @@ export function AdminOverviewClient({ data }: { data: AdminOverviewData }) {
   const collectionRate =
     data.invoiceStats.chargesPaise > 0
       ? Math.min(100, Math.round((data.invoiceStats.paidPaise / data.invoiceStats.chargesPaise) * 100))
-      : 100;
+      : 0;
+  const nothingInvoiced = data.invoiceStats.chargesPaise <= 0;
 
   return (
     <div className="space-y-6">
@@ -136,19 +137,23 @@ export function AdminOverviewClient({ data }: { data: AdminOverviewData }) {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div
-              role="progressbar"
-              aria-label="Invoices collected"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={collectionRate}
-              className="h-2 w-24 overflow-hidden rounded-full bg-white/20"
-            >
-              <div className="h-full rounded-full bg-brand-coral" style={{ width: `${collectionRate}%` }} />
+          {nothingInvoiced ? (
+            <span className="text-xs text-white/70">No invoices raised yet</span>
+          ) : (
+            <div className="flex items-center gap-2">
+              <div
+                role="progressbar"
+                aria-label="Invoices collected"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={collectionRate}
+                className="h-2 w-24 overflow-hidden rounded-full bg-white/20"
+              >
+                <div className="h-full rounded-full bg-brand-coral" style={{ width: `${collectionRate}%` }} />
+              </div>
+              <span className="text-xs font-semibold tabular-nums text-white">{collectionRate}% collected</span>
             </div>
-            <span className="font-mono text-[11px] font-bold text-white">{collectionRate}% collected</span>
-          </div>
+          )}
         </div>
       </section>
 
@@ -171,9 +176,10 @@ export function AdminOverviewClient({ data }: { data: AdminOverviewData }) {
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
           {data.categoryBreakdown.map((cat) => {
-            const meta = CATEGORY_META[cat.categoryId] ?? {
-              label: cat.categoryId,
-              icon: HelpCircle,
+            // Labels come from the categories table; the map below only supplies icons.
+            const meta = {
+              label: categoryLabels[cat.categoryId] ?? CATEGORY_META[cat.categoryId]?.label ?? cat.categoryId,
+              icon: CATEGORY_META[cat.categoryId]?.icon ?? (cat.categoryId.startsWith("kids") ? Sparkles : HelpCircle),
             };
             const Icon = meta.icon;
             return (

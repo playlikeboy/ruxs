@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">RUXs</string>
+    <string name="title_activity_main">RUXs</string>
+    <string name="package_name">in.ruxs.app</string>
+    <string name="custom_url_scheme">in.ruxs.app</string>
+</resources>

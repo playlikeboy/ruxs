@@ -10,7 +10,7 @@ import {
 } from "@/db/schema";
 import { canEnrollInWorkshop } from "@/core/kids/workshop-capacity";
 import { calculateAge, isAgeEligible, isClassEligible } from "@/core/kids/age-eligibility";
-import { todayIST } from "@/core/time";
+import { cancelSession, closeSession, collectCash } from "@/features/bookings/session-service";
 
 /** A rule the guardian can act on; its message is safe to show. */
 class EnrollmentRuleError extends Error {}
@@ -151,54 +151,40 @@ export async function cancelWorkshopEnrollment(input: {
   guardianUserId: string;
   reason?: string;
 }) {
-  const db = getDb();
-
-  const [enrollment] = await db
-    .select({
-      id: kidsWorkshopEnrollments.id,
-      workshopId: kidsWorkshopEnrollments.workshopId,
-      status: kidsWorkshopEnrollments.status,
-      paymentStatus: kidsWorkshopEnrollments.paymentStatus,
-      startDate: kidsWorkshops.startDate,
-    })
-    .from(kidsWorkshopEnrollments)
-    .innerJoin(kidsWorkshops, eq(kidsWorkshopEnrollments.workshopId, kidsWorkshops.id))
-    .where(
-      and(
-        eq(kidsWorkshopEnrollments.id, input.enrollmentId),
-        eq(kidsWorkshopEnrollments.guardianUserId, input.guardianUserId)
-      )
-    )
-    .limit(1);
-
-  if (!enrollment) {
-    return { ok: false as const, error: "Enrollment not found." };
+  const res = await cancelSession({
+    kind: "kids_enrollment",
+    id: input.enrollmentId,
+    scope: { actor: "household", userId: input.guardianUserId },
+    reason: input.reason || "Cancelled by guardian",
+  });
+  if (!res.ok) {
+    if (res.error === "Booking not found.") return { ok: false as const, error: "Enrollment not found." };
+    // Once the workshop has started the seat was used; it can no longer be cancelled.
+    if (res.error.includes("already started")) return { ok: false as const, error: "This workshop has already started, so the seat can't be cancelled." };
+    return { ok: false as const, error: res.error.startsWith("This booking just") ? "This enrollment just changed. Refresh and try again." : "This seat can no longer be cancelled." };
   }
+  if (res.already) return { ok: true as const, message: "Already cancelled." };
+  return { ok: true as const, refundPaise: res.refundPaise, chargedPaise: res.chargedPaise, late: res.late };
+}
 
-  if (enrollment.status === "cancelled") {
-    return { ok: true as const, message: "Already cancelled." };
-  }
-
-  // Once the workshop has started the seat was used; it can no longer be cancelled.
-  if (enrollment.startDate <= todayIST()) {
-    return { ok: false as const, error: "This workshop has already started, so the seat can't be cancelled." };
-  }
-
-  const nextPaymentStatus =
-    enrollment.paymentStatus === "paid" ? "refund_due" : enrollment.paymentStatus;
-
-  const cancelled = await db
-    .update(kidsWorkshopEnrollments)
-    .set({
-      status: "cancelled",
-      paymentStatus: nextPaymentStatus,
-      cancellationReason: input.reason || "Cancelled by guardian",
-      cancelledAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(kidsWorkshopEnrollments.id, enrollment.id), eq(kidsWorkshopEnrollments.status, enrollment.status)))
-    .returning({ id: kidsWorkshopEnrollments.id });
-  if (cancelled.length === 0) return { ok: false as const, error: "This enrollment just changed. Refresh and try again." };
-
+/**
+ * Provider marks a seat attended or absent, from the workshop's first day on.
+ * `vendorId` must come from requireVendorAccess().
+ */
+export async function markWorkshopAttendance(input: { vendorId: string; userId: string; enrollmentId: string; attendance: "attended" | "absent"; cashCollected?: boolean }) {
+  const res = await closeSession({
+    kind: "kids_enrollment",
+    id: input.enrollmentId,
+    scope: { actor: "provider", vendorId: input.vendorId, userId: input.userId },
+    outcome: input.attendance === "attended" ? "attended" : "no_show",
+    cashCollected: input.cashCollected,
+  });
+  if (!res.ok) return { ok: false as const, error: res.error === "Booking not found." ? "Enrollment not found." : res.error.replace("a session", "attendance").replace("This session", "This seat") };
   return { ok: true as const };
+}
+
+/** The provider took the fee for an attended seat that was left "due". */
+export async function collectWorkshopCash(input: { vendorId: string; userId: string; enrollmentId: string }) {
+  const res = await collectCash({ kind: "kids_enrollment", id: input.enrollmentId, scope: { actor: "provider", vendorId: input.vendorId, userId: input.userId } });
+  return res.ok ? { ok: true as const } : { ok: false as const, error: res.error };
 }

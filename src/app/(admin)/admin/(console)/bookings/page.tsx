@@ -1,102 +1,76 @@
-import Link from "next/link";
-import { Search } from "lucide-react";
-import { getAdminBookings } from "@/features/admin/queries";
+import { redirect } from "next/navigation";
+import { listHref, parseDay, parsePage, pick } from "@/core/admin-lists";
+import { getAdminBookingList, getAdminVendorOptions } from "@/features/admin/ops-queries";
 import { AdminBookingsList } from "@/features/bookings/components/admin-bookings-list";
 import { AdminPagination } from "@/features/admin/components/admin-pagination";
+import { AdminEmpty, AdminFilterBar, AdminPage, AdminPageHeader, AdminPills, FilterDate, FilterSearch, FilterSelect } from "@/features/admin/components/admin-ui";
 
 export const metadata = { title: "Bookings" };
 
-const FILTERS = [
+const STATUSES = ["confirmed", "held", "done", "no_show", "cancelled", "refund_due"] as const;
+const STATUS_TABS = [
   { v: "", t: "All" },
   { v: "confirmed", t: "Upcoming" },
   { v: "held", t: "Awaiting payment" },
   { v: "done", t: "Completed" },
-  { v: "no_show", t: "No-show" },
+  { v: "no_show", t: "Missed" },
   { v: "cancelled", t: "Cancelled" },
+  { v: "refund_due", t: "Refund due" },
 ];
 
 export default async function AdminBookingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; page?: string; vendor?: string; from?: string; to?: string }>;
 }) {
-  const { status: raw, q = "", page } = await searchParams;
-  const status = FILTERS.some((f) => f.v === raw) ? raw : "";
-  const currentPage = Math.max(1, parseInt(page ?? "1", 10) || 1);
+  const sp = await searchParams;
+  const status = pick(sp.status, STATUSES);
+  const q = (sp.q ?? "").trim().slice(0, 80);
+  const from = parseDay(sp.from);
+  const to = parseDay(sp.to);
+  const page = parsePage(sp.page);
 
-  const { rows, total, totalPages, limit } = await getAdminBookings({
-    status: status || undefined,
-    q: q || undefined,
-    page: currentPage,
-    limit: 20,
-  });
+  const providers = await getAdminVendorOptions("booking");
+  const vendor = providers.some((v) => v.id === sp.vendor) ? sp.vendor! : "";
+
+  const data = await getAdminBookingList({ status: status || undefined, vendorId: vendor || undefined, from, to, q: q || undefined, page, limit: 20 });
+  const filters = { status, vendor, from, to, q };
+  if (page > data.totalPages) redirect(listHref("/admin/bookings", { ...filters, page: data.totalPages }));
+  const filtered = Boolean(vendor || from || to || q);
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">Bookings</h1>
-          <p className="mt-1 text-sm text-muted">
-            Sessions with trainers, mehndi artists, physiotherapists, and service providers. Read-only audit.
-          </p>
-        </div>
-      </div>
+    <AdminPage>
+      <AdminPageHeader
+        title="Bookings"
+        description="Sessions with trainers, mehndi artists and physiotherapists. Providers confirm, close and cancel sessions from their own panel; refunds are paid from Payouts."
+      />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Search */}
-        <form className="relative flex-1 min-w-[240px] max-w-sm" role="search">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
-          <input
-            name="q"
-            defaultValue={q}
-            placeholder="Search booking #, provider, customer, service…"
-            aria-label="Search bookings"
-            className="h-10 w-full rounded-control border border-line bg-surface pl-9 pr-3 text-xs placeholder:text-muted focus:border-ink"
-          />
-          {status && <input type="hidden" name="status" value={status} />}
-        </form>
+      <AdminPills
+        label="Filter by status"
+        items={STATUS_TABS.map((f) => ({ href: listHref("/admin/bookings", { ...filters, status: f.v }), text: f.t, active: status === f.v }))}
+      />
 
-        {/* Filter pills */}
-        <nav aria-label="Filter by status" className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
-          {FILTERS.map((f) => {
-            const params = new URLSearchParams();
-            if (f.v) params.set("status", f.v);
-            if (q) params.set("q", q);
-            const href = params.toString() ? `/admin/bookings?${params.toString()}` : "/admin/bookings";
+      <AdminFilterBar action="/admin/bookings" hidden={{ status }} clearHref={listHref("/admin/bookings", { status })} filtered={filtered}>
+        <FilterSearch defaultValue={q} placeholder="Booking number, provider, household, phone, service" label="Search bookings" />
+        <FilterSelect name="vendor" label="Provider" defaultValue={vendor} options={[{ value: "", label: "All providers" }, ...providers.map((v) => ({ value: v.id, label: v.name }))]} />
+        <FilterDate name="from" label="Session from" defaultValue={from} />
+        <FilterDate name="to" label="Session to" defaultValue={to} />
+      </AdminFilterBar>
 
-            return (
-              <Link
-                key={f.t}
-                href={href}
-                aria-current={status === f.v ? "page" : undefined}
-                className={
-                  "shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition " +
-                  (status === f.v
-                    ? "border-ink bg-ink text-white"
-                    : "border-line bg-surface text-muted hover:border-ink/40 hover:text-ink")
-                }
-              >
-                {f.t}
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
+      <p className="text-sm text-muted" aria-live="polite">
+        <span className="font-semibold tabular-nums text-ink">{data.total}</span> {data.total === 1 ? "booking" : "bookings"}
+      </p>
 
-      {rows.length === 0 ? (
-        <div className="rounded-card border border-line bg-surface p-12 text-center text-sm text-muted">
-          No bookings match the current criteria.
-        </div>
+      {data.rows.length === 0 ? (
+        <AdminEmpty
+          title={filtered || status ? "No bookings match these filters" : "No bookings yet"}
+          hint={filtered || status ? "Try a wider date range, another status, or clear the filters." : "Sessions show here when a household books a provider in the app."}
+        />
       ) : (
-        <AdminBookingsList rows={rows} />
+        <AdminBookingsList rows={data.rows} />
       )}
 
-      <AdminPagination
-        page={currentPage}
-        totalPages={totalPages}
-        totalItems={total}
-        limit={limit}
-      />
-    </div>
+      <AdminPagination page={data.page} totalPages={data.totalPages} totalItems={data.total} limit={data.limit} />
+    </AdminPage>
   );
 }

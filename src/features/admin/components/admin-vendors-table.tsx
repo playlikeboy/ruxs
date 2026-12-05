@@ -23,7 +23,7 @@ import {
 import { toast } from "sonner";
 import { AppIcon } from "@/components/ui/app-icon";
 import { buttonClass } from "@/components/ui/button";
-import { VENDOR_TYPE_INFO, toVendorType } from "@/core/vendor-types";
+import { VENDOR_TYPE_INFO, canUseModule, toVendorType } from "@/core/vendor-types";
 import {
   adminBulkDeleteVendors,
   adminBulkSetVendorStatus,
@@ -33,7 +33,9 @@ import {
   adminToggleAcceptingOrders,
 } from "@/features/admin/actions";
 import { AdminDialog } from "./admin-dialog";
-import { ExportButton, type ExportData } from "./export-button";
+import { CredentialsView } from "./credentials-panel";
+import { Input, inputClass } from "@/components/ui/field";
+import { AdminExportCsvLink } from "./export-button";
 import { APP_URL } from "@/lib/app-url";
 
 
@@ -57,8 +59,11 @@ interface VendorRow {
   customers: number;
 }
 
+const SOLID_BAD =
+  "inline-flex min-h-11 select-none items-center justify-center gap-1.5 rounded-control bg-bad px-4 text-sm font-semibold text-white transition hover:bg-bad/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
 const DEFAULT_STATUS_CONFIG = {
-  label: "Pending",
+  label: "Pending review",
   badge: "border-warn/20 bg-warn/10 text-warn",
   dot: "bg-warn",
 };
@@ -80,9 +85,21 @@ const STATUS_CONFIG: Record<
   },
 };
 
+/** Kids providers have their own public page; every other store uses /app/store. */
+function storefrontPath(vendor: { slug: string; vendorType: string; businessType: string }) {
+  return canUseModule(toVendorType(vendor.vendorType, vendor.businessType), "kids") ? `/app/kids/providers/${vendor.slug}` : `/app/store/${vendor.slug}`;
+}
+
 export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
   const router = useRouter();
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [rawSelectedIds, setSelectedIds] = useState<string[]>([]);
+  // Only stores on the page shown: a selection made on another page or filter must never be acted on unseen.
+  const selectedIds = rawSelectedIds.filter((id) => rows.some((r) => r.vendor.id === id));
+  // Suspending (one store or the selection) asks for a reason; deleting asks for typed confirmation.
+  const [suspendTarget, setSuspendTarget] = useState<{ ids: string[]; label: string } | null>(null);
+  const [reason, setReason] = useState("");
+  const [confirmText, setConfirmText] = useState("");
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<VendorRow["vendor"] | null>(null);
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
@@ -93,6 +110,15 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
     loginUrl: string;
   } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const closeConfirm = () => {
+    setSuspendTarget(null);
+    setDeleteTarget(null);
+    setBulkDeleteConfirmOpen(false);
+    setReason("");
+    setConfirmText("");
+    setDialogError(null);
+  };
 
   const [isPending, startTransition] = useTransition();
 
@@ -123,12 +149,15 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
   // --- Handlers ---
   const handleToggleStatus = (vendorId: string, currentStatus: string) => {
     const nextStatus = currentStatus === "active" ? "suspended" : "active";
-    if (nextStatus === "suspended" && !window.confirm("Suspend this vendor? Their store disappears from the app and their panel locks.")) return;
+    if (nextStatus === "suspended") {
+      setSuspendTarget({ ids: [vendorId], label: rows.find((r) => r.vendor.id === vendorId)?.vendor.name ?? "this store" });
+      return;
+    }
     startTransition(async () => {
       const res = await adminSetVendorStatus({ vendorId, status: nextStatus });
       if (!res.ok) toast.error(res.error);
       else {
-        toast.success(nextStatus === "active" ? "Store activated" : "Store suspended");
+        toast.success(currentStatus === "pending" ? "Store approved" : "Store reactivated");
         router.refresh();
       }
     });
@@ -169,21 +198,21 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
     if (!deleteTarget) return;
     const target = deleteTarget;
     startTransition(async () => {
-      const res = await adminDeleteVendor({ vendorId: target.id });
+      const res = await adminDeleteVendor({ vendorId: target.id, confirmName: confirmText });
       if (!res.ok) {
         if ("protectedByLedger" in res && res.protectedByLedger) {
           toast.warning("Store suspended instead", {
             description: res.error,
             duration: 8000,
           });
-          setDeleteTarget(null);
+          closeConfirm();
           router.refresh();
         } else {
-          toast.error(res.error || "Failed to delete store");
+          setDialogError(res.error || "Failed to delete store");
         }
       } else {
         toast.success(res.message || `Store "${target.name}" deleted.`);
-        setDeleteTarget(null);
+        closeConfirm();
         setSelectedIds((prev) => prev.filter((id) => id !== target.id));
         router.refresh();
       }
@@ -193,18 +222,39 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
   const handleBulkStatus = (status: "active" | "suspended") => {
     if (selectedIds.length === 0) return;
     const n = selectedIds.length;
-    if (
-      status === "suspended" &&
-      !window.confirm(`Suspend ${n} ${n === 1 ? "store" : "stores"}? They disappear from the app and their panels lock.`)
-    ) {
+    if (status === "suspended") {
+      setSuspendTarget({ ids: selectedIds, label: `${n} ${n === 1 ? "store" : "stores"}` });
       return;
     }
     startTransition(async () => {
       const res = await adminBulkSetVendorStatus({ vendorIds: selectedIds, status });
       if (!res.ok) toast.error(res.error);
       else {
-        toast.success(`${status === "active" ? "Activated" : "Suspended"} ${res.count} ${res.count === 1 ? "store" : "stores"}`);
+        toast.success(res.count === 0 ? "Those stores were already active" : `Activated ${res.count} ${res.count === 1 ? "store" : "stores"}`);
         setSelectedIds([]);
+        router.refresh();
+      }
+    });
+  };
+
+  const handleSuspend = () => {
+    if (!suspendTarget) return;
+    if (reason.trim().length < 3) {
+      setDialogError("Give a reason (at least 3 characters)");
+      return;
+    }
+    const target = suspendTarget;
+    setDialogError(null);
+    startTransition(async () => {
+      const res =
+        target.ids.length === 1
+          ? await adminSetVendorStatus({ vendorId: target.ids[0], status: "suspended", reason: reason.trim() })
+          : await adminBulkSetVendorStatus({ vendorIds: target.ids, status: "suspended", reason: reason.trim() });
+      if (!res.ok) setDialogError(res.error);
+      else {
+        toast.success(target.ids.length === 1 ? "Store suspended" : `Suspended ${"count" in res ? res.count : target.ids.length} stores`);
+        if (target.ids.length > 1) setSelectedIds([]);
+        closeConfirm();
         router.refresh();
       }
     });
@@ -213,54 +263,20 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
   const handleBulkDelete = () => {
     if (selectedIds.length === 0) return;
     startTransition(async () => {
-      const res = await adminBulkDeleteVendors({ vendorIds: selectedIds });
-      if (!res.ok) toast.error(res.error);
+      const res = await adminBulkDeleteVendors({ vendorIds: selectedIds, confirm: confirmText.trim() });
+      if (!res.ok) setDialogError(res.error);
       else {
         const parts = [];
         if (res.deletedCount > 0) parts.push(`${res.deletedCount} permanently deleted`);
-        if (res.suspendedCount > 0) parts.push(`${res.suspendedCount} suspended (protected by financial ledger)`);
+        if (res.suspendedCount > 0) parts.push(`${res.suspendedCount} suspended instead (they have order or money history)`);
         toast.success(parts.length ? parts.join(", ") : "No stores changed");
-        setBulkDeleteConfirmOpen(false);
+        closeConfirm();
         setSelectedIds([]);
         router.refresh();
       }
     });
   };
 
-  const getExportData = (): ExportData => {
-    return {
-      headers: [
-        "Store Name",
-        "Slug",
-        "Phone",
-        "Type",
-        "Category",
-        "Area",
-        "City",
-        "Login ID",
-        "Products Count",
-        "Customers Count",
-        "Accepting Orders",
-        "Status",
-        "Created At",
-      ],
-      rows: rows.map((r) => [
-        r.vendor.name,
-        r.vendor.slug,
-        r.vendor.phone,
-        r.vendor.businessType,
-        r.vendor.categoryId || "",
-        r.vendor.area,
-        r.vendor.city,
-        r.vendor.loginId || "",
-        r.products,
-        r.customers,
-        r.vendor.acceptingOrders !== false ? "Yes" : "No",
-        r.vendor.status,
-        new Date(r.vendor.createdAt).toLocaleDateString("en-IN"),
-      ]),
-    };
-  };
 
   return (
     <div className="space-y-3">
@@ -276,11 +292,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
         </div>
 
         <div className="flex items-center gap-2">
-          <ExportButton
-            filename="ruxs-vendors"
-            title="Export this page"
-            getData={getExportData}
-          />
+          <AdminExportCsvLink resource="vendors" />
         </div>
       </div>
 
@@ -299,7 +311,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
               type="button"
               disabled={isPending}
               onClick={() => handleBulkStatus("active")}
-              className="flex min-h-9 items-center gap-1.5 rounded-[10px] bg-white/10 px-3 text-xs font-semibold transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
+              className="flex min-h-11 items-center gap-1.5 rounded-[10px] bg-white/10 px-3 text-xs font-semibold transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
             >
               <Power className="h-3.5 w-3.5" /> Activate
             </button>
@@ -307,7 +319,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
               type="button"
               disabled={isPending}
               onClick={() => handleBulkStatus("suspended")}
-              className="flex min-h-9 items-center gap-1.5 rounded-[10px] bg-white/10 px-3 text-xs font-semibold transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
+              className="flex min-h-11 items-center gap-1.5 rounded-[10px] bg-white/10 px-3 text-xs font-semibold transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
             >
               <PowerOff className="h-3.5 w-3.5" /> Suspend
             </button>
@@ -315,14 +327,14 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
               type="button"
               disabled={isPending}
               onClick={() => setBulkDeleteConfirmOpen(true)}
-              className="flex min-h-9 items-center gap-1.5 rounded-[10px] bg-bad px-3 text-xs font-semibold text-white transition hover:bg-bad/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
+              className="flex min-h-11 items-center gap-1.5 rounded-[10px] bg-bad px-3 text-xs font-semibold text-white transition hover:bg-bad/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" /> Delete
             </button>
             <button
               type="button"
               onClick={() => setSelectedIds([])}
-              className="min-h-9 rounded-[10px] px-2 text-xs text-white/80 transition hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="min-h-11 rounded-[10px] px-2 text-xs text-white/80 transition hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               Deselect
             </button>
@@ -352,7 +364,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
                     onClick={() => toggleSelectOne(vendor.id)}
                     aria-label={`Select ${vendor.name}`}
                     aria-pressed={isSelected}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     {isSelected ? (
                       <CheckSquare className="h-5 w-5 text-accent" />
@@ -406,21 +418,21 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
               <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5 text-xs">
                 <Link
                   href={`/admin/vendors/${vendor.id}`}
-                  className="flex min-h-9 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 font-semibold text-ink hover:bg-bg"
+                  className="flex min-h-11 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 font-semibold text-ink hover:bg-bg"
                 >
-                  <Pencil className="h-3 w-3" /> Edit
+                  Open
                 </Link>
                 <Link
-                  href={`/app/store/${vendor.slug}`}
+                  href={storefrontPath(vendor)}
                   target="_blank"
-                  className="flex min-h-9 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 text-muted hover:text-ink hover:bg-bg"
+                  className="flex min-h-11 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 text-muted hover:text-ink hover:bg-bg"
                 >
                   <Store className="h-3 w-3" /> Store <ExternalLink className="h-2.5 w-2.5" />
                 </Link>
                 <Link
                   href={`/merchant-panel/${vendor.slug}/today`}
                   target="_blank"
-                  className="flex min-h-9 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 text-muted hover:text-ink hover:bg-bg"
+                  className="flex min-h-11 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 text-muted hover:text-ink hover:bg-bg"
                 >
                   Panel <ExternalLink className="h-2.5 w-2.5" />
                 </Link>
@@ -428,7 +440,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
                 <button
                   type="button"
                   onClick={() => handleToggleStatus(vendor.id, vendor.status)}
-                  className="flex min-h-9 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 text-muted hover:text-ink"
+                  className="flex min-h-11 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 text-muted hover:text-ink"
                 >
                   {vendor.status === "active" ? (
                     <>
@@ -436,7 +448,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
                     </>
                   ) : (
                     <>
-                      <Power className="h-3 w-3 text-good" /> Activate
+                      <Power className="h-3 w-3 text-good" /> {vendor.status === "pending" ? "Approve" : "Reactivate"}
                     </>
                   )}
                 </button>
@@ -444,7 +456,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(vendor)}
-                  className="ml-auto flex min-h-9 items-center gap-1 rounded-[10px] border border-bad/20 bg-bad/5 px-2.5 font-semibold text-bad transition hover:bg-bad/10"
+                  className="ml-auto flex min-h-11 items-center gap-1 rounded-[10px] border border-bad/20 bg-bad/5 px-2.5 font-semibold text-bad transition hover:bg-bad/10"
                 >
                   <Trash2 className="h-3 w-3" /> Delete
                 </button>
@@ -456,7 +468,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
 
       {/* Desktop High-Density Data Table */}
       <div className="hidden overflow-visible rounded-[16px] border border-line bg-surface md:block shadow-2xs">
-        <table className="w-full min-w-[880px] text-left text-sm">
+        <table className="w-full min-w-[760px] text-left text-sm">
           <thead className="border-b border-line bg-bg text-[11px] uppercase tracking-wider text-muted">
             <tr>
               <th className="w-10 px-4 py-3 text-center">
@@ -479,7 +491,6 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
               <th className="px-3 py-3 font-semibold">Merchant Access</th>
               <th className="px-3 py-3 text-right font-semibold">Items</th>
               <th className="px-3 py-3 text-right font-semibold">Customers</th>
-              <th className="px-3 py-3 font-semibold">Orders</th>
               <th className="px-3 py-3 font-semibold">Status</th>
               <th className="px-4 py-3 text-right font-semibold">Actions</th>
             </tr>
@@ -491,7 +502,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
               const isSelected = selectedIds.includes(vendor.id);
               const isMenuOpen = activeMenuId === vendor.id;
               const accepting = vendor.acceptingOrders !== false;
-              const storeUrl = `${APP_URL}/app/store/${vendor.slug}`;
+              const storeUrl = `${APP_URL}${storefrontPath(vendor)}`;
 
               return (
                 <tr
@@ -552,11 +563,11 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
 
                   {/* Merchant Access */}
                   <td className="px-3 py-3.5 text-xs">
-                    <div className="flex items-center gap-1 font-mono text-[11px]">
+                    <div className="flex items-center gap-1 whitespace-nowrap font-mono text-[11px]">
                       {vendor.loginId ? (
                         <span className="font-semibold text-ink">{vendor.loginId}</span>
                       ) : (
-                        <span className="text-warn font-medium">not configured</span>
+                        <span className="font-sans font-medium text-warn">No login yet</span>
                       )}
                       {vendor.loginId && (
                         <button
@@ -574,13 +585,6 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
                         </button>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleGenerateCredentials(vendor.id, vendor.name, !!vendor.loginId)}
-                      className="mt-0.5 text-[11px] font-medium text-accent hover:underline flex items-center gap-1"
-                    >
-                      <KeyRound className="h-3 w-3" /> Reset password
-                    </button>
                   </td>
 
                   {/* Products */}
@@ -593,37 +597,18 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
                     {customers}
                   </td>
 
-                  {/* Orders toggle */}
-                  <td className="px-3 py-3.5 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleOrders(vendor.id, accepting)}
-                      title={accepting ? "Pause orders" : "Resume orders"}
-                      aria-label={accepting ? `Orders open for ${vendor.name}. Pause orders` : `Orders paused for ${vendor.name}. Resume orders`}
-                      className={
-                        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider transition " +
-                        (accepting
-                          ? "bg-good/10 text-good hover:bg-good/20"
-                          : "bg-muted/10 text-muted hover:bg-muted/20") +
-                        " focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                      }
-                    >
-                      <ShoppingBag className="h-3 w-3" />
-                      {accepting ? "Open" : "Paused"}
-                    </button>
-                  </td>
-
                   {/* Status */}
                   <td className="px-3 py-3.5">
                     <span
                       className={
-                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold capitalize " +
+                        "inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold " +
                         statusCfg.badge
                       }
                     >
                       <span className={"h-1.5 w-1.5 rounded-full " + statusCfg.dot} />
                       {statusCfg.label}
                     </span>
+                    {!accepting && <span className="mt-0.5 block text-[11px] text-muted">Orders paused</span>}
                   </td>
 
                   {/* Actions & More Menu */}
@@ -633,7 +618,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
                         href={`/admin/vendors/${vendor.id}`}
                         className="flex h-8 items-center rounded-[8px] border border-line bg-surface px-2.5 text-xs font-semibold text-ink transition hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       >
-                        Edit
+                        Open
                       </Link>
 
                       {/* Dropdown Menu Trigger */}
@@ -666,7 +651,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
                             className="absolute right-0 top-full z-50 mt-1 w-56 rounded-[12px] border border-line bg-surface p-1.5 text-left text-xs shadow-lg"
                           >
                             <Link
-                              href={`/admin/vendors/${vendor.id}`}
+                              href={`/admin/vendors/${vendor.id}?tab=edit`}
                               className="flex items-center gap-2 rounded-[8px] px-2.5 py-2 text-ink hover:bg-bg font-medium focus-visible:bg-bg focus-visible:outline-none"
                               onClick={() => setActiveMenuId(null)}
                             >
@@ -674,7 +659,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
                             </Link>
 
                             <Link
-                              href={`/app/store/${vendor.slug}`}
+                              href={storefrontPath(vendor)}
                               target="_blank"
                               className="flex items-center gap-2 rounded-[8px] px-2.5 py-2 text-ink hover:bg-bg font-medium focus-visible:bg-bg focus-visible:outline-none"
                               onClick={() => setActiveMenuId(null)}
@@ -705,6 +690,17 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
                             <button
                               type="button"
                               onClick={() => {
+                                handleGenerateCredentials(vendor.id, vendor.name, !!vendor.loginId);
+                                setActiveMenuId(null);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-2 text-ink hover:bg-bg font-medium text-left focus-visible:bg-bg focus-visible:outline-none"
+                            >
+                              <KeyRound className="h-3.5 w-3.5 text-muted" /> {vendor.loginId ? "Reset password" : "Generate login"}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
                                 handleToggleOrders(vendor.id, accepting);
                                 setActiveMenuId(null);
                               }}
@@ -728,7 +724,7 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
                                 </>
                               ) : (
                                 <>
-                                  <Power className="h-3.5 w-3.5 text-good" /> Activate store
+                                  <Power className="h-3.5 w-3.5 text-good" /> {vendor.status === "pending" ? "Approve store" : "Reactivate store"}
                                 </>
                               )}
                             </button>
@@ -757,121 +753,149 @@ export function AdminVendorsTable({ rows }: { rows: VendorRow[] }) {
         </table>
       </div>
 
-      {/* Single vendor delete */}
+      {/* Suspend one store or the selection: a reason is required and logged */}
+      <AdminDialog
+        open={suspendTarget !== null}
+        onClose={closeConfirm}
+        busy={isPending}
+        icon={<PowerOff className="h-5 w-5" />}
+        title={`Suspend ${suspendTarget?.label ?? ""}?`}
+        description="Suspended stores disappear from the app and their merchant panels lock. Records stay."
+      >
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSuspend();
+          }}
+        >
+          <div className="space-y-1.5">
+            <label htmlFor="suspend-reason" className="block text-sm font-medium text-ink">
+              Reason <span className="font-normal text-muted">(kept in the activity log)</span>
+            </label>
+            <textarea id="suspend-reason" autoFocus rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Unpaid dues, complaints, owner asked to close…" className={inputClass + " min-h-24 py-2.5"} />
+          </div>
+          {dialogError && (
+            <p role="alert" className="text-sm font-medium text-bad">
+              {dialogError}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" disabled={isPending} onClick={closeConfirm} className={buttonClass("secondary", "md")}>
+              Cancel
+            </button>
+            <button type="submit" disabled={isPending} className={buttonClass("danger", "md")}>
+              {isPending ? "Suspending…" : "Suspend"}
+            </button>
+          </div>
+        </form>
+      </AdminDialog>
+
+      {/* Single vendor delete: the store name typed back */}
       <AdminDialog
         open={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
+        onClose={closeConfirm}
         busy={isPending}
         icon={<Trash2 className="h-5 w-5" />}
         title={<>Delete &ldquo;{deleteTarget?.name}&rdquo;?</>}
-        description="Permanent for test stores; a safe suspension for stores with money history."
+        description="This can't be undone."
       >
-        <ul className="list-disc space-y-1.5 rounded-[12px] bg-bg py-3 pl-8 pr-3.5 text-sm text-muted">
-          <li>A store with no ledger history is deleted with its catalog items and login.</li>
-          <li>A store with ledger history is suspended and paused instead, so accounting records stay intact.</li>
-        </ul>
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-          <button type="button" disabled={isPending} onClick={() => setDeleteTarget(null)} className={buttonClass("secondary", "sm")}>
-            Cancel
-          </button>
-          <button type="button" disabled={isPending} onClick={handleDeleteVendor} className={"inline-flex min-h-10 select-none items-center justify-center gap-1.5 rounded-control px-3 text-[13px] font-semibold text-white transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent bg-bad hover:bg-bad/90"}>
-            {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Trash2 className="h-3.5 w-3.5" />}
-            {isPending ? "Deleting…" : "Delete store"}
-          </button>
-        </div>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (deleteTarget && confirmText.trim().toLowerCase() === deleteTarget.name.trim().toLowerCase()) handleDeleteVendor();
+          }}
+        >
+          <ul className="list-disc space-y-1.5 rounded-[12px] bg-bg py-3 pl-8 pr-3.5 text-sm text-muted">
+            <li>A store with no orders, bookings or money history is deleted with its catalogue and login.</li>
+            <li>A store with history is suspended and paused instead, so its records stay intact.</li>
+          </ul>
+          <div className="space-y-1.5">
+            <label htmlFor="list-delete-confirm" className="block text-sm font-medium text-ink">
+              Type <span className="select-all font-mono font-semibold text-bad">{deleteTarget?.name}</span> to confirm
+            </label>
+            <Input id="list-delete-confirm" autoComplete="off" autoCapitalize="off" spellCheck={false} value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder={deleteTarget?.name} />
+          </div>
+          {dialogError && (
+            <p role="alert" className="text-sm font-medium text-bad">
+              {dialogError}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" disabled={isPending} onClick={closeConfirm} className={buttonClass("secondary", "md")}>
+              Cancel
+            </button>
+            <button type="submit" disabled={isPending || !deleteTarget || confirmText.trim().toLowerCase() !== deleteTarget.name.trim().toLowerCase()} className={SOLID_BAD}>
+              {isPending ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Trash2 className="h-4 w-4" />}
+              {isPending ? "Deleting…" : "Delete store"}
+            </button>
+          </div>
+        </form>
       </AdminDialog>
 
-      {/* Bulk delete */}
+      {/* Bulk delete: the word DELETE typed back */}
       <AdminDialog
         open={bulkDeleteConfirmOpen}
-        onClose={() => setBulkDeleteConfirmOpen(false)}
+        onClose={closeConfirm}
         busy={isPending}
         icon={<AlertTriangle className="h-5 w-5" />}
         title={`Delete ${selectedIds.length} ${selectedIds.length === 1 ? "store" : "stores"}?`}
         description="This can't be undone for stores that get deleted."
       >
-        <p className="text-sm text-muted">
-          Stores with no ledger history are deleted permanently. Stores with ledger history are suspended and paused instead.
-        </p>
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-          <button type="button" disabled={isPending} onClick={() => setBulkDeleteConfirmOpen(false)} className={buttonClass("secondary", "sm")}>
-            Cancel
-          </button>
-          <button type="button" disabled={isPending} onClick={handleBulkDelete} className={"inline-flex min-h-10 select-none items-center justify-center gap-1.5 rounded-control px-3 text-[13px] font-semibold text-white transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent bg-bad hover:bg-bad/90"}>
-            {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Trash2 className="h-3.5 w-3.5" />}
-            {isPending ? "Deleting…" : "Delete stores"}
-          </button>
-        </div>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (confirmText.trim() === "DELETE") handleBulkDelete();
+          }}
+        >
+          <p className="text-sm text-muted">Stores with no orders, bookings or money history are deleted permanently. Stores with history are suspended and paused instead.</p>
+          <ul className="max-h-32 list-disc overflow-y-auto rounded-[12px] bg-bg py-2.5 pl-8 pr-3.5 text-sm text-ink">
+            {rows
+              .filter((r) => selectedIds.includes(r.vendor.id))
+              .map((r) => (
+                <li key={r.vendor.id}>{r.vendor.name}</li>
+              ))}
+          </ul>
+          <div className="space-y-1.5">
+            <label htmlFor="bulk-delete-confirm" className="block text-sm font-medium text-ink">
+              Type <span className="select-all font-mono font-semibold text-bad">DELETE</span> to confirm
+            </label>
+            <Input id="bulk-delete-confirm" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder="DELETE" />
+          </div>
+          {dialogError && (
+            <p role="alert" className="text-sm font-medium text-bad">
+              {dialogError}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" disabled={isPending} onClick={closeConfirm} className={buttonClass("secondary", "md")}>
+              Cancel
+            </button>
+            <button type="submit" disabled={isPending || confirmText.trim() !== "DELETE"} className={SOLID_BAD}>
+              {isPending ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Trash2 className="h-4 w-4" />}
+              {isPending ? "Deleting…" : "Delete stores"}
+            </button>
+          </div>
+        </form>
       </AdminDialog>
 
-      {/* Fresh credentials */}
+      {/* Fresh credentials: password hidden until revealed, held only in this component's state */}
       <AdminDialog
         open={credentialsModal !== null}
         onClose={() => setCredentialsModal(null)}
         tone="accent"
         icon={<KeyRound className="h-5 w-5" />}
         title={`Login for ${credentialsModal?.vendorName ?? ""}`}
-        description="Copy these now. The password is not shown again."
+        description="Send these to the owner privately."
       >
         {credentialsModal && (
           <>
-            <dl className="space-y-3 rounded-[12px] border border-line bg-bg p-4 text-sm">
-              <div>
-                <dt className="text-xs text-muted">Login ID</dt>
-                <dd className="mt-0.5 flex items-center justify-between gap-2 font-mono font-semibold text-ink">
-                  <span className="break-all">{credentialsModal.loginId}</span>
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard(credentialsModal.loginId, "cred-login", "Login ID")}
-                    aria-label="Copy login ID"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] text-muted hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    {copiedKey === "cred-login" ? <Check className="h-4 w-4 text-good" /> : <Copy className="h-4 w-4" />}
-                  </button>
-                </dd>
-              </div>
-              <div className="border-t border-line pt-3">
-                <dt className="text-xs text-muted">Password (shown once)</dt>
-                <dd className="mt-0.5 flex items-center justify-between gap-2 font-mono font-semibold text-ink">
-                  <span className="select-all break-all">{credentialsModal.password}</span>
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard(credentialsModal.password, "cred-pass", "Password")}
-                    aria-label="Copy password"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] text-muted hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    {copiedKey === "cred-pass" ? <Check className="h-4 w-4 text-good" /> : <Copy className="h-4 w-4" />}
-                  </button>
-                </dd>
-              </div>
-              <div className="border-t border-line pt-3">
-                <dt className="text-xs text-muted">Sign-in link</dt>
-                <dd className="mt-0.5 flex items-center justify-between gap-2 font-mono text-xs text-muted">
-                  <span className="break-all">{credentialsModal.loginUrl}</span>
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard(credentialsModal.loginUrl, "cred-url", "Sign-in link")}
-                    aria-label="Copy sign-in link"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] text-muted hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    {copiedKey === "cred-url" ? <Check className="h-4 w-4 text-good" /> : <Copy className="h-4 w-4" />}
-                  </button>
-                </dd>
-              </div>
-            </dl>
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setCredentialsModal(null)} className={buttonClass("secondary", "sm")}>
+            <CredentialsView credentials={{ loginId: credentialsModal.loginId, password: credentialsModal.password, loginUrl: credentialsModal.loginUrl }} storeName={credentialsModal.vendorName} />
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setCredentialsModal(null)} className={buttonClass("secondary", "md")}>
                 Done
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const text = `RUXs merchant login\nStore: ${credentialsModal.vendorName}\nLogin ID: ${credentialsModal.loginId}\nPassword: ${credentialsModal.password}\nLogin page: ${credentialsModal.loginUrl}`;
-                  copyToClipboard(text, "cred-all", "Login details");
-                }}
-                className={buttonClass("primary", "sm")}
-              >
-                <Copy className="h-3.5 w-3.5" /> Copy all details
               </button>
             </div>
           </>

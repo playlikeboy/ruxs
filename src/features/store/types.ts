@@ -751,6 +751,8 @@ export interface AdminAuditEntry {
   entityId: string | null;
   data: Record<string, unknown>;
   createdAt: Date;
+  /** The actor's name or email when they also have a household profile; else show the id. */
+  actorName?: string | null;
 }
 
 export interface AdminAuditList {
@@ -809,6 +811,10 @@ export interface StoreBulkStockResult {
   updated: number;
   unchanged: number;
   errors: StoreImportRowError[];
+  /** True when nothing was written: a check, or a run that failed. */
+  dryRun?: boolean;
+  /** The first 200 stock changes (made, or on a check, about to be made). */
+  changes?: { sku: string; from: number; to: number }[];
 }
 
 export interface AdminStoreCategory extends StoreCategory {

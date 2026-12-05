@@ -99,7 +99,7 @@ export const vendorPayouts = pgTable(
       .notNull()
       .references(() => vendors.id, { onDelete: "cascade" }),
     amountPaise: integer("amount_paise").notNull(),
-    status: text("status").notNull().default("requested"), // requested, paid, rejected
+    status: text("status").notNull().default("requested"), // requested, draft, approved, processing, paid, failed, reversed, rejected
     period: text("period"), // YYYY-MM
     requestedBy: text("requested_by").notNull(),
     requestedAt: timestamp("requested_at", { withTimezone: true }).defaultNow().notNull(),
@@ -107,11 +107,113 @@ export const vendorPayouts = pgTable(
     processedAt: timestamp("processed_at", { withTimezone: true }),
     reference: text("reference"), // UTR / transfer id
     note: text("note"),
+    // Batch payouts (0027, docs/CLASS_PAYMENTS_AND_PAYOUTS.md §7)
+    batchId: text("batch_id").references(() => payoutBatches.id, { onDelete: "restrict" }),
+    periodStart: text("period_start"), // YYYY-MM-DD, IST
+    periodEnd: text("period_end"), // YYYY-MM-DD, IST
+    cutoffAt: timestamp("cutoff_at", { withTimezone: true }), // ledger entries available before this were counted
+    idempotencyKey: text("idempotency_key"), // batch:{batchId}:{vendorId}
+    upiVpa: text("upi_vpa"), // where the money was sent, snapshotted
+    approvedBy: text("approved_by"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    failureReason: text("failure_reason"),
   },
   (t) => [
     index("vendor_payouts_vendor_idx").on(t.vendorId, t.status),
-    check("vendor_payouts_status_check", sql`${t.status} in ('requested', 'paid', 'rejected')`),
+    index("vendor_payouts_batch_idx").on(t.batchId),
+    uniqueIndex("vendor_payouts_idempotency_idx").on(t.idempotencyKey).where(sql`${t.idempotencyKey} is not null`),
+    // One open payout per provider: the reservation that stops the same money being paid twice.
+    uniqueIndex("vendor_payouts_one_open_idx").on(t.vendorId).where(sql`${t.status} in ('requested', 'draft', 'approved', 'processing')`),
+    check("vendor_payouts_status_v2_check", sql`${t.status} in ('requested', 'draft', 'approved', 'processing', 'paid', 'failed', 'reversed', 'rejected')`),
     check("vendor_payouts_amount_check", sql`${t.amountPaise} > 0`),
+  ]
+);
+
+/** One settlement run: the payouts created together for an IST period. */
+export const payoutBatches = pgTable(
+  "payout_batches",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    number: text("number").notNull().unique(), // PB-20261130-A1B2
+    periodStart: text("period_start").notNull(), // YYYY-MM-DD, IST
+    periodEnd: text("period_end").notNull(),
+    cutoffAt: timestamp("cutoff_at", { withTimezone: true }).notNull(), // period_end + 1 day, 00:00 IST
+    scope: text("scope").notNull().default("all"), // all, classes, sessions, delivery
+    status: text("status").notNull().default("draft"), // draft, approved, processing, paid, failed, cancelled
+    idempotencyKey: text("idempotency_key").notNull().unique(), // batch:{start}:{end}:{scope}
+    note: text("note"),
+    createdBy: text("created_by").notNull(),
+    approvedBy: text("approved_by"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("payout_batches_status_idx").on(t.status, t.periodEnd),
+    check("payout_batches_status_check", sql`${t.status} in ('draft', 'approved', 'processing', 'paid', 'failed', 'cancelled')`),
+    check("payout_batches_scope_check", sql`${t.scope} in ('all', 'classes', 'sessions', 'delivery')`),
+  ]
+);
+
+/** Audit trail: every state change of a payout or batch, with who and why. */
+export const vendorPayoutEvents = pgTable(
+  "vendor_payout_events",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    batchId: text("batch_id").references(() => payoutBatches.id, { onDelete: "cascade" }),
+    payoutId: text("payout_id"), // FK to vendor_payouts in SQL
+    action: text("action").notNull(),
+    fromStatus: text("from_status"),
+    toStatus: text("to_status"),
+    note: text("note"),
+    actorUserId: text("actor_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("vendor_payout_events_payout_idx").on(t.payoutId, t.createdAt), index("vendor_payout_events_batch_idx").on(t.batchId, t.createdAt)]
+);
+
+/**
+ * Insert-only money events between RUXs and a provider (sessions, adjustments, payouts).
+ * amountPaise > 0: RUXs owes the provider. < 0: the provider owes RUXs or was paid.
+ * A database trigger blocks UPDATE and DELETE (0027). Fix mistakes with a reversing entry.
+ */
+export const vendorLedgerEntries = pgTable(
+  "vendor_ledger_entries",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    vendorId: text("vendor_id")
+      .notNull()
+      .references(() => vendors.id, { onDelete: "restrict" }),
+    type: text("type").notNull(), // earning, commission, payment_fee, *_reversal, payout, payout_reversal, adjustment
+    sourceKind: text("source_kind").notNull(), // booking, kids_booking, kids_enrollment, payout, manual
+    sourceId: text("source_id"),
+    amountPaise: integer("amount_paise").notNull(),
+    grossPaise: integer("gross_paise"), // what the entry was computed from
+    rateBps: integer("rate_bps"), // commission or fee rate used
+    availableAt: timestamp("available_at", { withTimezone: true }).defaultNow().notNull(), // counts toward a payout from here (hold)
+    notes: text("notes"),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("vendor_ledger_entries_vendor_idx").on(t.vendorId, t.createdAt),
+    index("vendor_ledger_entries_source_idx").on(t.sourceKind, t.sourceId),
+    check(
+      "vendor_ledger_entries_type_check",
+      sql`${t.type} in ('earning', 'commission', 'payment_fee', 'earning_reversal', 'commission_reversal', 'payment_fee_reversal', 'payout', 'payout_reversal', 'adjustment')`
+    ),
+    check("vendor_ledger_entries_source_check", sql`${t.sourceKind} in ('booking', 'kids_booking', 'kids_enrollment', 'payout', 'manual')`),
+    check(
+      "vendor_ledger_entries_sign_check",
+      sql`(${t.type} not in ('earning', 'commission_reversal', 'payment_fee_reversal', 'payout_reversal') or ${t.amountPaise} >= 0) and (${t.type} not in ('commission', 'payment_fee', 'earning_reversal', 'payout') or ${t.amountPaise} <= 0) and (${t.type} <> 'adjustment' or ${t.amountPaise} <> 0)`
+    ),
   ]
 );
 
@@ -147,6 +249,16 @@ export const vendorReviews = pgTable(
 export const platformSettings = pgTable("platform_settings", {
   id: integer("id").primaryKey().default(1),
   discoveryRadiusKm: integer("discovery_radius_km").notNull().default(10), // default household search radius; each household can pick its own
+  // Class and session money policy (0027, docs/CLASS_PAYMENTS_AND_PAYOUTS.md §8)
+  sessionHoldDays: integer("session_hold_days").notNull().default(3),
+  sessionPayoutCycle: text("session_payout_cycle").notNull().default("weekly"), // weekly, fortnightly, monthly
+  sessionPayoutMinPaise: integer("session_payout_min_paise").notNull().default(10000),
+  sessionCashCommission: boolean("session_cash_commission").notNull().default(false),
+  sessionLateCancelChargeBps: integer("session_late_cancel_charge_bps").notNull().default(10000),
+  sessionNoShowChargeBps: integer("session_no_show_charge_bps").notNull().default(10000),
+  sessionWorkshopCancelHours: integer("session_workshop_cancel_hours").notNull().default(48),
+  sessionAutoCompleteHours: integer("session_auto_complete_hours").notNull().default(72),
+  sessionPaymentFeeBps: integer("session_payment_fee_bps").notNull().default(0),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

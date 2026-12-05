@@ -20,8 +20,25 @@ export const applicationSchema = z.object({
   website: z.string().max(0).optional(), // honeypot: real people leave this empty
 });
 
-export const applicationUpdateSchema = z.object({
-  id: z.string().uuid(),
-  status: z.enum(["new", "contacted", "rejected"]).optional(),
-  adminNotes: z.string().trim().max(1000).optional(),
-});
+export const applicationUpdateSchema = z
+  .object({
+    id: z.string().uuid(),
+    status: z.enum(["new", "contacted", "rejected"]).optional(),
+    adminNotes: z.string().trim().max(1000, "Keep notes under 1000 characters").optional(),
+    /** Why it was rejected; required with status "rejected" and kept with the notes. */
+    reason: z.string().trim().max(300, "Keep the reason under 300 characters").optional(),
+  })
+  .refine((d) => d.status !== "rejected" || (d.reason ?? "").length >= 3, { message: "Say why it is rejected (at least 3 characters)", path: ["reason"] })
+  .refine((d) => d.status !== undefined || d.adminNotes !== undefined, { message: "Nothing to save" });
+
+/** Moves an admin may make by hand. "approved" is only ever set by creating the store. */
+export const APPLICATION_MOVES: Record<string, readonly ("new" | "contacted" | "rejected")[]> = {
+  new: ["contacted", "rejected"],
+  contacted: ["new", "rejected"],
+  rejected: ["new", "contacted"],
+  approved: [],
+};
+
+export function canMoveApplication(from: string, to: "new" | "contacted" | "rejected"): boolean {
+  return (APPLICATION_MOVES[from] ?? []).includes(to);
+}

@@ -11,23 +11,10 @@ import { deleteStoreCoupon, saveStoreCoupon } from "../admin-actions";
 import type { AdminStoreCoupon } from "../types";
 import { DialogButtons, EmptyNote, ErrorNote, iconButton } from "./seller-ui";
 import { CouponStateBadge, istDateTime, istInputToIso, istInputValue, paiseToInput } from "./store-labels";
+import { couponDraftProblem, type CouponDraft } from "../coupon-draft";
 import { useStoreAction } from "./use-store-action";
 
-interface Draft {
-  id?: string;
-  code: string;
-  description: string;
-  kind: "percent" | "flat";
-  /** Percent as typed ("10") or rupees ("150"). */
-  value: string;
-  minOrder: string;
-  maxDiscount: string;
-  usageLimit: string;
-  perUserLimit: string;
-  startsAt: string;
-  endsAt: string;
-  isActive: boolean;
-}
+type Draft = CouponDraft;
 
 const blank: Draft = { code: "", description: "", kind: "percent", value: "", minOrder: "", maxDiscount: "", usageLimit: "", perUserLimit: "1", startsAt: "", endsAt: "", isActive: true };
 
@@ -47,6 +34,17 @@ const toDraft = (c: AdminStoreCoupon): Draft => ({
 });
 
 const optionalInt = (v: string) => (v.trim() === "" ? null : Math.round(Number(v)));
+
+type ListFilter = "all" | "live" | "scheduled" | "ended" | "off";
+const LIST_FILTERS: { v: ListFilter; t: string }[] = [
+  { v: "all", t: "All" },
+  { v: "live", t: "Live" },
+  { v: "scheduled", t: "Scheduled" },
+  { v: "ended", t: "Ended" },
+  { v: "off", t: "Off" },
+];
+const inFilter = (c: AdminStoreCoupon, f: ListFilter) =>
+  f === "all" || (f === "ended" ? c.state === "expired" || c.state === "used_up" : c.state === f);
 
 function toInput(d: Draft) {
   return {
@@ -78,6 +76,8 @@ export function CouponManager({ coupons }: { coupons: AdminStoreCoupon[] }) {
   const { pending, error, setError, run } = useStoreAction();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState<AdminStoreCoupon | null>(null);
+  const [filter, setFilter] = useState<ListFilter>("all");
+  const [q, setQ] = useState("");
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
   const money = { inputMode: "decimal" as const, type: "number", min: 0, step: "0.01", className: "tabular-nums" };
   const whole = { inputMode: "numeric" as const, type: "number", min: 1, step: 1, className: "tabular-nums" };
@@ -87,9 +87,12 @@ export function CouponManager({ coupons }: { coupons: AdminStoreCoupon[] }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!(Number(draft.value) > 0)) return setError("Enter the discount");
+          const problem = couponDraftProblem(draft);
+          if (problem) return setError(problem);
+          if (!draft.id && coupons.some((c) => c.code === draft.code)) return setError(`${draft.code} is already a coupon. Edit that one, or pick another code.`);
           run(() => saveStoreCoupon(toInput(draft)), { success: (r) => `Coupon ${r.code} saved`, onOk: () => setDraft(null) });
         }}
+        noValidate
         className="max-w-2xl space-y-4 rounded-card border border-line bg-surface p-4 sm:p-6"
       >
         <h2 className="text-base font-semibold text-ink">{draft.id ? `Edit ${draft.code}` : "New coupon"}</h2>
@@ -154,6 +157,11 @@ export function CouponManager({ coupons }: { coupons: AdminStoreCoupon[] }) {
           </Field>
         </div>
         <Toggle id="cp-active" label="Coupon is on" checked={draft.isActive} onChange={(v) => set("isActive", v)} />
+        {Number(draft.value) > 0 && !couponDraftProblem(draft) && (
+          <p className="rounded-[10px] bg-bg px-3 py-2 text-sm text-ink" aria-live="polite">
+            <span className="font-semibold">Households get:</span> {couponOffer(toInput(draft))}.
+          </p>
+        )}
         <ErrorNote>{error}</ErrorNote>
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={pending} aria-busy={pending} className={buttonClass("primary", "lg")}>
@@ -175,17 +183,47 @@ export function CouponManager({ coupons }: { coupons: AdminStoreCoupon[] }) {
     );
   }
 
+  const needle = normalizeCouponCode(q);
+  const shown = coupons.filter((c) => inFilter(c, filter) && (!needle || c.code.includes(needle)));
+
   return (
     <div className="space-y-4">
-      <button type="button" onClick={() => setDraft(blank)} className={buttonClass("primary", "md")}>
-        <Plus className="h-4 w-4" aria-hidden="true" /> Add coupon
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setDraft(blank)} className={buttonClass("primary", "md")}>
+          <Plus className="h-4 w-4" aria-hidden="true" /> Add coupon
+        </button>
+        {coupons.length > 5 && (
+          <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a code" aria-label="Find a coupon by code" className="max-w-[14rem] font-mono uppercase" />
+        )}
+      </div>
+
+      {coupons.length > 0 && (
+        <div role="group" aria-label="Filter coupons" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
+          {LIST_FILTERS.map((f) => (
+            <button
+              key={f.v}
+              type="button"
+              aria-pressed={filter === f.v}
+              onClick={() => setFilter(f.v)}
+              className={
+                "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
+                (filter === f.v ? "border-ink bg-ink text-white" : "border-line bg-surface text-muted hover:border-ink/40 hover:text-ink")
+              }
+            >
+              {f.t}
+              <span className={"tabular-nums " + (filter === f.v ? "text-white/80" : "text-muted")}>{coupons.filter((c) => inFilter(c, f.v)).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {coupons.length === 0 ? (
         <EmptyNote title="No coupons yet" body="Add a code households can type at checkout, like WELCOME10 for 10% off a first order." />
+      ) : shown.length === 0 ? (
+        <p className="rounded-card border border-line bg-surface px-4 py-6 text-sm text-muted">No coupons match. Try another filter.</p>
       ) : (
         <ul className="divide-y divide-line rounded-card border border-line bg-surface" aria-busy={pending}>
-          {coupons.map((c) => (
+          {shown.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
               <div className="min-w-0 flex-1 basis-56">
                 <p className="flex flex-wrap items-center gap-1.5">
@@ -204,6 +242,7 @@ export function CouponManager({ coupons }: { coupons: AdminStoreCoupon[] }) {
                     {c.uses}
                     {c.usageLimit != null ? ` of ${c.usageLimit}` : ""}
                   </dd>
+                  {c.perUserLimit != null && <dd className="text-xs text-muted">{c.perUserLimit} per household</dd>}
                 </div>
                 <div>
                   <dt className="text-xs text-muted">Discount given</dt>

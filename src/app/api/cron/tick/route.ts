@@ -11,6 +11,7 @@ import { isEveningReminderWindow } from "@/core/reminders";
 import { releaseExpiredStoreOrders } from "@/features/store/settle";
 import { autoForwardPendingOrders } from "@/features/store/fulfilment";
 import { sendBackInStockAlerts } from "@/features/store/stock-alerts";
+import { sweepSessions } from "@/features/bookings/session-service";
 
 /** Constant-time compare of two secrets; hashing first hides the length too. */
 function secretMatches(given: string, expected: string): boolean {
@@ -141,6 +142,16 @@ export async function POST(req: Request) {
     failures.push("store-stock-alerts");
   }
 
+  // 7. Classes and sessions: expire unanswered requests and unpaid holds, close
+  //    prepaid sessions nobody marked, and reconcile the provider ledger.
+  let sessions: Awaited<ReturnType<typeof sweepSessions>> | null = null;
+  try {
+    sessions = await sweepSessions(now);
+  } catch (err) {
+    console.error("[cron] session sweep failed", { error: errorMessage(err) });
+    failures.push("sessions");
+  }
+
   return Response.json(
     {
       ok: failures.length === 0,
@@ -151,6 +162,7 @@ export async function POST(req: Request) {
       storeReleased,
       storeForwarded,
       storeStockAlerts,
+      sessions,
       failures,
     },
     { status: failures.length === 0 ? 200 : 500 }

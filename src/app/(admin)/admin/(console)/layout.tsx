@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { RuxsMark } from "@/components/marketing/ruxs-mark";
-import { ExternalLink, Plus, ShoppingBag, Store, Home } from "lucide-react";
+import { ExternalLink, Plus, Search, Store, Home } from "lucide-react";
 import { UserNav } from "@/components/auth/user-nav";
 import { requireAdmin } from "@/lib/auth/session";
 import { getAdminBadges } from "@/features/admin/queries";
-import { AdminSidebarNav, AdminTabs } from "@/features/admin/components/admin-tabs";
+import { AdminMobileNav, AdminSidebarNav } from "@/features/admin/components/admin-tabs";
 
 function Brand() {
   return (
@@ -59,20 +59,6 @@ export default async function AdminConsoleLayout({ children }: { children: React
         {/* Sidebar Footer Shortcuts */}
         <div className="border-t border-line p-3 space-y-1">
           <Link
-            href="/admin/vendors/new"
-            className="flex h-9 items-center gap-2.5 rounded-control bg-accent/10 px-3 text-xs font-bold text-accent transition hover:bg-accent hover:text-white"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" /> Add vendor store
-          </Link>
-
-          <Link
-            href="/seller-portal"
-            className="flex h-9 items-center gap-2 rounded-control px-3 text-xs font-medium text-muted transition hover:bg-bg hover:text-ink"
-          >
-            <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" /> Seller portal
-          </Link>
-
-          <Link
             href="/merchant-panel"
             target="_blank"
             className="flex h-9 items-center justify-between rounded-control px-3 text-xs font-medium text-muted transition hover:bg-bg hover:text-ink"
@@ -102,29 +88,46 @@ export default async function AdminConsoleLayout({ children }: { children: React
       <div className="lg:pl-64">
         {/* Top Sticky Header */}
         <header className="sticky top-0 z-30 border-b border-line bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-          <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:h-16">
-            <div className="lg:hidden">
-              <Brand />
+          <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:h-16">
+            <div className="flex min-w-0 items-center gap-2 lg:hidden">
+              <AdminMobileNav badges={badges} />
             </div>
 
-            {/* Spacer keeps the actions right-aligned on desktop, where the brand sits in the sidebar. */}
-            <div className="hidden lg:block" aria-hidden="true" />
+            {/* Quick search: stores, households, orders, bookings and tickets by name, phone or number. */}
+            <form action="/admin/search" role="search" className="relative hidden min-w-0 max-w-md flex-1 md:block">
+              <label htmlFor="admin-quick-search" className="sr-only">
+                Search stores, households, orders, bookings and tickets
+              </label>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+              <input
+                id="admin-quick-search"
+                type="search"
+                name="q"
+                required
+                minLength={2}
+                maxLength={80}
+                placeholder="Search stores, households, order numbers"
+                className="h-10 w-full rounded-control border border-line bg-bg pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-accent focus:bg-surface focus:outline-none focus:ring-2 focus:ring-accent/30"
+              />
+            </form>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <Link
+                href="/admin/search"
+                aria-label="Search"
+                className="flex h-11 w-11 items-center justify-center rounded-control border border-line bg-surface text-ink transition hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:hidden"
+              >
+                <Search className="h-5 w-5" aria-hidden="true" />
+              </Link>
               <Link
                 href="/admin/vendors/new"
-                className="hidden h-9 items-center gap-1.5 rounded-control bg-accent px-3 text-xs font-bold text-white shadow-2xs transition hover:bg-accent/90 sm:flex"
+                className="hidden h-10 items-center gap-1.5 rounded-control bg-accent px-3 text-sm font-semibold text-white transition hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:flex"
               >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>New store</span>
               </Link>
               <UserNav />
             </div>
-          </div>
-
-          {/* Mobile Tabs */}
-          <div className="lg:hidden border-t border-line/60">
-            <AdminTabs badges={badges} />
           </div>
         </header>
 

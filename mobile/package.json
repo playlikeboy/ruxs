@@ -1,0 +1,25 @@
+{
+  "name": "ruxs-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RUXs Android app: a Capacitor shell that loads https://ruxs.in/app",
+  "scripts": {
+    "sync": "cap sync android",
+    "assets": "node scripts/generate-assets.mjs",
+    "build:apk": "bash scripts/build-release.sh apk",
+    "build:aab": "bash scripts/build-release.sh aab",
+    "build": "bash scripts/build-release.sh all"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.0",
+    "@capacitor/core": "9.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "9.1.0",
+    "typescript": "5.9.3"
+  }
+}

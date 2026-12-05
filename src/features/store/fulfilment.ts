@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { storeFulfilmentPartners, storeOrderItems, storeOrders, storeProducts } from "@/db/schema";
+import { storeAuditLog, storeFulfilmentPartners, storeOrderItems, storeOrders, storeProducts } from "@/db/schema";
 import { escapeHtml } from "@/core/html";
 import { formatINR } from "@/core/money";
 import { canForwardStoreOrder, codAmountToCollect, rankFulfilmentPartners, STORE_OPEN_STATUSES, type StoreOrderStatus, type StorePaymentMode, type StorePaymentStatus } from "@/core/store";
@@ -238,6 +238,76 @@ export async function sendPartnerOrderEmail(db: StoreDb, orderId: string, note?:
       .where(and(eq(storeOrders.id, orderId), eq(storeOrders.partnerId, row.partner.id)));
   }
   return { ok: sent.ok, error: sent.error };
+}
+
+/** The stop notice a partner gets when an order they were sent is cancelled. Every value is escaped. Pure: exported for tests. */
+export function buildPartnerCancelEmail(input: { orderNumber: string; partnerName: string; partnerRef: string | null }): PartnerOrderEmail {
+  const e = escapeHtml;
+  const ref = input.partnerRef ? ` (your reference ${input.partnerRef})` : "";
+  const subject = `CANCELLED: RUXs order ${input.orderNumber}. Do not ship`;
+  const line = `RUXs order ${input.orderNumber}${ref} has been cancelled. Please do not pack or ship it.`;
+  const tail = "If the parcel has already left, reply to this email with the tracking reference so we can recall it.";
+  const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${e(subject)}</title></head>
+<body style="margin:0;padding:24px 12px;background:#F7F4ED;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#20241F;">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #E9E3D8;border-radius:12px;padding:24px;">
+    <p style="margin:0 0 4px;font-size:13px;color:#B42318;font-weight:bold;">Order cancelled</p>
+    <h1 style="margin:0 0 16px;font-size:20px;">${e(input.orderNumber)}</h1>
+    <p style="margin:0 0 12px;font-size:14px;line-height:1.5;">Hello ${e(input.partnerName)},</p>
+    <p style="margin:0 0 12px;font-size:14px;line-height:1.5;"><strong>${e(line)}</strong></p>
+    <p style="margin:0;font-size:14px;line-height:1.5;color:#716C62;">${e(tail)}</p>
+  </div>
+</body>
+</html>`;
+  return { subject, html, text: `Hello ${input.partnerName},\n\n${line}\n\n${tail}` };
+}
+
+/**
+ * Tells the partner holding a cancelled order to stop. Only when the order
+ * sheet actually reached them; the outcome is written to the audit log so the
+ * team can see whether a phone call is still needed. Safe to call for any order.
+ */
+export async function sendPartnerCancelNotice(db: StoreDb, orderId: string): Promise<{ sent: boolean; reason?: "not_cancelled" | "no_partner" | "already_notified" | "email_failed" }> {
+  const [row] = await db
+    .select({ order: storeOrders, partner: storeFulfilmentPartners })
+    .from(storeOrders)
+    .innerJoin(storeFulfilmentPartners, eq(storeOrders.partnerId, storeFulfilmentPartners.id))
+    .where(eq(storeOrders.id, orderId))
+    .limit(1);
+  if (!row || !row.order.forwardEmailedAt) return { sent: false, reason: "no_partner" };
+  if (row.order.status !== "cancelled") return { sent: false, reason: "not_cancelled" };
+  const [told] = await db
+    .select({ id: storeAuditLog.id })
+    .from(storeAuditLog)
+    .where(and(eq(storeAuditLog.entity, "order"), eq(storeAuditLog.entityId, orderId), eq(storeAuditLog.action, "order.partner_cancel_notice"), sql`${storeAuditLog.data}->>'emailed' = 'true'`))
+    .limit(1);
+  if (told) return { sent: false, reason: "already_notified" };
+  const email = buildPartnerCancelEmail({ orderNumber: row.order.orderNumber, partnerName: row.partner.contactName || row.partner.name, partnerRef: row.order.partnerRef });
+  const sent = await sendEmail({ to: row.partner.email, fromType: "orders", subject: email.subject, html: email.html, text: email.text });
+  await writeStoreAudit(db, {
+    actorUserId: "system",
+    action: "order.partner_cancel_notice",
+    entity: "order",
+    entityId: orderId,
+    data: { orderNumber: row.order.orderNumber, partnerId: row.partner.id, partnerName: row.partner.name, emailed: sent.ok },
+  });
+  return sent.ok ? { sent: true } : { sent: false, reason: "email_failed" };
+}
+
+/** Runs after the response. Never throws; outside a request (tests, scripts) it is skipped. */
+export function queuePartnerCancelNotice(orderId: string) {
+  try {
+    after(async () => {
+      try {
+        await sendPartnerCancelNotice(getDb(), orderId);
+      } catch (err) {
+        console.error("[store] partner cancel notice failed", err instanceof Error ? err.message : err);
+      }
+    });
+  } catch {
+    // after() needs a request scope.
+  }
 }
 
 export type AutoForwardResult = { forwarded: true; partnerId: string; partnerName: string; emailed: boolean } | { forwarded: false; reason: "off" | "not_ready" | "already_forwarded" | "no_partner" | "error" };

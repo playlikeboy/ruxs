@@ -20,6 +20,7 @@ export function TypeFieldsForm({
   initial,
   submitLabel = "Save",
   compact = false,
+  save,
 }: {
   slug: string;
   type: VendorType;
@@ -27,6 +28,8 @@ export function TypeFieldsForm({
   initial: FieldValues;
   submitLabel?: string;
   compact?: boolean;
+  /** Replaces the merchant save (e.g. the admin console saving a profile by vendor id). */
+  save?: (values: FieldValues) => Promise<{ ok: true } | { ok: false; error: string }>;
 }) {
   const fields: FieldSpec[] = (itemId ? ITEM_FIELDS[type] : PROFILE_FIELDS[type]) ?? [];
   const [values, setValues] = useState<FieldValues>(initial);
@@ -38,7 +41,7 @@ export function TypeFieldsForm({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     start(async () => {
-      const res = itemId ? await saveItemDetails({ slug, itemId, values }) : await saveTypeProfile({ slug, values });
+      const res = save ? await save(values) : itemId ? await saveItemDetails({ slug, itemId, values }) : await saveTypeProfile({ slug, values });
       if (res.ok) toast.success("Saved");
       else toast.error(res.error);
     });

@@ -30,6 +30,9 @@ export default async function AdminSignInPage() {
               <p className="text-sm text-white/70">
                 <span className="font-semibold text-white">{user.primaryEmail}</span> doesn&apos;t have admin access.
               </p>
+              <p className="text-sm text-white/70">
+                {user.primaryEmailVerified ? "Ask an existing admin to add this email under Settings, Admins, or sign out and use another account." : "This email is not verified yet. Verify it from the email we sent, then reload this page."}
+              </p>
               <SignOutButton className="h-11 w-full justify-center rounded-[12px] border border-white/15 text-sm text-white" />
             </div>
           ) : (

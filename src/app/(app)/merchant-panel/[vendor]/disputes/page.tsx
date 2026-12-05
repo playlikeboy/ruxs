@@ -1,4 +1,5 @@
 import { requireVendorModule } from "@/lib/auth/session";
+import { ExportCsvLink } from "@/components/ui/export-csv-link";
 import { PageHeader } from "@/components/ui/card";
 import { getVendorTickets } from "@/features/support/queries";
 import { AdminTicketRow } from "@/features/support/components/admin-ticket-row";
@@ -21,6 +22,7 @@ export default async function VendorDisputesPage({
       <PageHeader
         title="Disputes & issues"
         description={`Disputes, missed-delivery complaints and other reports about ${access.vendor.name}.`}
+        action={tickets.length > 0 ? <ExportCsvLink href={`/merchant-panel/${slug}/export/tickets`} count={tickets.length} /> : undefined}
       />
 
       {tickets.length === 0 ? (

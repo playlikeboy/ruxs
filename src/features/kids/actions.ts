@@ -18,7 +18,7 @@ import { rupeesToPaise } from "@/core/money";
 import { canUseModule, toVendorType } from "@/core/vendor-types";
 import { createKidsBooking, cancelKidsBooking, transitionKidsBookingForProvider } from "./booking-service";
 import { announceEnrollment, announceKidsGuardianCancel, announceKidsProviderAction, announceKidsRequest } from "./notify";
-import { enrollInWorkshop, cancelWorkshopEnrollment } from "./workshop-service";
+import { enrollInWorkshop, cancelWorkshopEnrollment, collectWorkshopCash, markWorkshopAttendance } from "./workshop-service";
 import { purchaseHolidayPass, redeemPassCredit } from "./holiday-pass-service";
 import { recordGuardianConsent, updateProviderVerification } from "./safety-service";
 import {
@@ -37,6 +37,7 @@ import {
   saveKidsServiceSchema,
   saveKidsWorkshopSchema,
   submitKidsReviewSchema,
+  workshopAttendanceSchema,
 } from "./schemas";
 
 function fail(error: string) {
@@ -210,19 +211,44 @@ export async function providerKidsBookingAction(input: unknown) {
   if (!parsed.success) return fail("Invalid booking update.");
 
   const access = await requireVendorAccess(parsed.data.slug, ["owner", "staff"]);
+  const { action } = parsed.data;
   const result = await transitionKidsBookingForProvider({
     vendorId: access.vendorId,
     bookingId: parsed.data.bookingId,
-    action: parsed.data.action,
+    action,
     reason: parsed.data.reason,
+    cashCollected: parsed.data.cashCollected,
+    userId: access.user.id,
   });
   if (!result.ok) return fail(result.error);
 
   revalidatePath(`/merchant-panel/${parsed.data.slug}/bookings`);
   revalidatePath(`/merchant-panel/${parsed.data.slug}/kids`);
+  revalidatePath(`/merchant-panel/${parsed.data.slug}/earnings`);
   revalidatePath(`/merchant-panel/${parsed.data.slug}`);
   revalidatePath("/app/kids/bookings");
-  await announceKidsProviderAction(parsed.data.bookingId, parsed.data.action, parsed.data.reason);
+  revalidatePath(`/app/kids/bookings/${parsed.data.bookingId}`);
+  // A no-show and a cash note change nothing the parent has to act on.
+  if (action !== "no_show" && action !== "collect_cash") await announceKidsProviderAction(parsed.data.bookingId, action, parsed.data.reason);
+  return { ok: true as const };
+}
+
+/** Provider marks a workshop seat attended or absent, or records its fee as collected. */
+export async function workshopAttendanceAction(input: unknown) {
+  const parsed = workshopAttendanceSchema.safeParse(input);
+  if (!parsed.success) return fail("Invalid attendance update.");
+
+  const access = await requireVendorAccess(parsed.data.slug, ["owner", "staff"]);
+  const base = { vendorId: access.vendorId, userId: access.user.id, enrollmentId: parsed.data.enrollmentId };
+  const result =
+    parsed.data.action === "collect_cash"
+      ? await collectWorkshopCash(base)
+      : await markWorkshopAttendance({ ...base, attendance: parsed.data.action, cashCollected: parsed.data.cashCollected });
+  if (!result.ok) return fail(result.error);
+
+  revalidatePath(`/merchant-panel/${parsed.data.slug}/kids`);
+  revalidatePath(`/merchant-panel/${parsed.data.slug}/earnings`);
+  revalidatePath("/app/kids/bookings");
   return { ok: true as const };
 }
 
@@ -582,10 +608,10 @@ export async function saveKidsWorkshopAction(input: unknown) {
 /* -------------------------------------------------------------------------- */
 
 export async function adminVerifyProviderAction(input: unknown) {
+  const { user } = await requireAdmin();
   const parsed = adminVerifyProviderSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid verification input.");
 
-  const { user } = await requireAdmin();
   const data = parsed.data;
 
   const result = await updateProviderVerification({

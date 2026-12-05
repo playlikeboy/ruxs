@@ -1,18 +1,20 @@
 import { notFound } from "next/navigation";
 import { CalendarClock, CalendarDays, Clock, Home, LifeBuoy, MapPin, Star, Store, Video } from "lucide-react";
 import { formatINR } from "@/core/money";
-import { MODE_LABEL, canCancelBooking, formatSlotTime } from "@/core/booking";
+import { MODE_LABEL, formatSlotTime } from "@/core/booking";
+import { canTransition, isPrepaid, type TimelineInput } from "@/core/session-lifecycle";
+import { cancelPreview } from "@/core/session-money";
 import { dayLabelIST, todayIST } from "@/core/time";
 import { getMyBooking } from "@/features/bookings/queries";
-import { BookingStatusPill, PAYMENT_LABEL, bookingSteps } from "@/features/bookings/components/booking-status";
+import { SessionPayment, SessionStatusCard } from "@/features/bookings/components/session-status";
+import { getSessionPolicy } from "@/features/payouts/policy";
 import { CancelBookingButton } from "@/features/bookings/components/booking-buttons";
 import { PayBookingButton } from "@/features/payments/components/pay-buttons";
 import { ScreenHeader } from "@/components/app-ui/screen-header";
 import { ActivityScreen } from "@/components/app-ui/screen";
 import { Section } from "@/components/app-ui/section";
-import { StatusSteps } from "@/components/app-ui/status-steps";
 import { Notice } from "@/components/app-ui/notice";
-import { FactList, SummaryList } from "@/components/app-ui/fact-list";
+import { FactList } from "@/components/app-ui/fact-list";
 import { ListGroup, ListRow } from "@/components/app-ui/list-row";
 import { ActionSummary, StickyActionBar } from "@/components/app-ui/sticky-action-bar";
 import { AppButtonLink } from "@/components/app-ui/button";
@@ -28,7 +30,10 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   const ModeIcon = b.mode === "home" ? Home : b.mode === "online" ? Video : MapPin;
   const heldUntil = b.status === "held" && b.heldUntil != null && b.heldUntil > now ? b.heldUntil : null;
   const holdExpired = b.status === "held" && !heldUntil;
-  const cancellable = b.status === "held" || (b.status === "confirmed" && canCancelBooking(b.startsAt, now, row.cancelCutoffHours));
+  const session: TimelineInput = { kind: "booking", status: b.status, startsAt: b.startsAt, endsAt: b.endsAt, heldUntil: b.heldUntil, confirmedAt: b.confirmedAt, cancelledBy: b.cancelledBy, paymentMode: b.paymentMode, paymentStatus: b.paymentStatus, collectedAt: b.collectedAt, refundPaise: b.refundPaise, createdAt: b.createdAt, closedAt: b.closedAt, cancelledAt: b.cancelledAt, cancelReason: b.cancelReason };
+  const cancellable = canTransition(session, "cancel", "household", now).ok;
+  const policy = cancellable ? await getSessionPolicy() : null;
+  const cancel = policy ? cancelPreview({ startsAt: b.startsAt, now, cutoffHours: row.cancelCutoffHours, prepaid: isPrepaid(session), pricePaise: b.pricePaise, lateCancelChargeBps: policy.lateCancelChargeBps }) : null;
   const finished = ["done", "cancelled", "no_show"].includes(b.status);
   const where =
     b.mode === "home"
@@ -39,7 +44,6 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
 
   const day = dayLabelIST(todayIST(b.startsAt));
   const time = `${formatSlotTime(b.startsAt)} – ${formatSlotTime(b.endsAt)}`;
-  const progress = bookingSteps(b.status, `${day}, ${formatSlotTime(b.startsAt)}`);
 
   return (
     <ActivityScreen
@@ -61,14 +65,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
             The 15-minute hold ended before payment. Book again to get a slot.
           </Notice>
         ) : (
-          <div className="space-y-4 rounded-ui-card border border-line bg-surface p-4">
-            <BookingStatusPill status={b.status} />
-            <StatusSteps
-              steps={progress.steps}
-              current={progress.current}
-              stopped={progress.stopped && b.status === "cancelled" ? (b.cancelReason ?? progress.stopped) : progress.stopped}
-            />
-          </div>
+          <SessionStatusCard session={session} now={now} />
         )}
         {heldUntil && (
           <Notice kind="info" title={`Slot held until ${formatSlotTime(heldUntil)}`}>
@@ -94,11 +91,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
       </Section>
 
       <Section title="Payment">
-        <SummaryList
-          lines={[{ label: "Session", paise: b.pricePaise }]}
-          totalPaise={b.pricePaise}
-          note={`${b.paymentMode === "online" ? "Online" : "Pay at the session"} · ${PAYMENT_LABEL[b.paymentStatus] ?? b.paymentStatus}`}
-        />
+        <SessionPayment session={session} pricePaise={b.pricePaise} now={now} />
         {b.notes && <p className="text-ui-caption text-muted [overflow-wrap:anywhere]">Your note: {b.notes}</p>}
       </Section>
 
@@ -109,10 +102,25 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
               Book again
             </AppButtonLink>
           )}
-          {cancellable && (
+          {cancellable && cancel && (
             <div className="space-y-2">
-              <CancelBookingButton bookingId={b.id} />
-              <p className="text-center text-ui-caption text-muted">Free up to {row.cancelCutoffHours} h before the session.</p>
+              <CancelBookingButton
+                bookingId={b.id}
+                confirmText={
+                  cancel.chargedPaise > 0
+                    ? `Cancel this session? It is inside the ${row.cancelCutoffHours}-hour window, so ${formatINR(cancel.chargedPaise)} is kept${cancel.refundPaise > 0 ? ` and ${formatINR(cancel.refundPaise)} comes back to you` : " and nothing is refunded"}.`
+                    : cancel.refundPaise > 0
+                      ? `Cancel this session? ${formatINR(cancel.refundPaise)} comes back to you.`
+                      : "Cancel this session?"
+                }
+              />
+              <p className="text-center text-ui-caption text-muted">
+                {!cancel.late
+                  ? `Free to cancel until ${dayLabelIST(todayIST(cancel.freeUntil))}, ${formatSlotTime(cancel.freeUntil)}.`
+                  : cancel.chargedPaise > 0
+                    ? `Free cancellation ended ${row.cancelCutoffHours} h before the session. Cancelling now keeps ${formatINR(cancel.chargedPaise)}.`
+                    : "You can still cancel. Nothing is charged."}
+              </p>
             </div>
           )}
         </div>

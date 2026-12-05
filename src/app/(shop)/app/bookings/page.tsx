@@ -1,6 +1,6 @@
 import { CalendarClock, Dumbbell, Sparkles } from "lucide-react";
 import { MODE_LABEL, formatSlotTime } from "@/core/booking";
-import { addDaysIST, dayLabelIST, todayIST } from "@/core/time";
+import { addDaysIST, dateLabelIST, todayIST } from "@/core/time";
 import { getMyBookings } from "@/features/bookings/queries";
 import { BookingStatusPill } from "@/features/bookings/components/booking-status";
 import { ScreenHeader } from "@/components/app-ui/screen-header";
@@ -115,7 +115,7 @@ export default async function MyBookingsPage({ searchParams }: { searchParams: P
         />
       ) : (
         byTime(shown, view === "upcoming").map((g) => (
-          <Section key={g.title} title={g.title} lead={g.title === "Today" || g.title === "Tomorrow" ? dayLabelIST(todayIST(g.list[0]!.booking.startsAt), "") : undefined}>
+          <Section key={g.title} title={g.title} lead={g.title === "Today" || g.title === "Tomorrow" ? dateLabelIST(todayIST(g.list[0]!.booking.startsAt)) : undefined}>
             <ListGroup label={`${g.title} sessions`}>{g.list.map(rowFor)}</ListGroup>
           </Section>
         ))

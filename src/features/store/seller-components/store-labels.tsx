@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { STORE_PAYMENT_STATUS_LABELS, STORE_RETURN_STATUS_LABELS, STORE_STATUS_LABELS } from "@/core/store";
+import type { CodRisk } from "@/core/store-ops";
 import type {
   AdminCouponState,
   StockKind,
@@ -93,6 +94,12 @@ export function ReturnBadge({ status }: { status: StoreReturnStatus }) {
   return <Badge tone={RETURN_TONE[status]}>{STORE_RETURN_STATUS_LABELS[status]}</Badge>;
 }
 
+/** A buyer's cash-on-delivery record as a flag. Renders nothing for a clean record. */
+export function CodRiskBadge({ risk }: { risk: CodRisk }) {
+  if (risk === "none") return null;
+  return <Badge tone={risk === "high" ? "bad" : "warn"}>{risk === "high" ? "COD risk: high" : "COD: watch"}</Badge>;
+}
+
 export function ReviewBadge({ status }: { status: StoreReviewStatus }) {
   return <Badge tone={REVIEW[status].tone}>{REVIEW[status].text}</Badge>;
 }
@@ -110,9 +117,13 @@ export function ProductStateBadge({ isActive, archivedAt }: { isActive: boolean;
 const DATE_TIME: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" };
 const DATE_ONLY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" };
 
-/** India time, e.g. "12 Nov, 4:05 pm". */
+/** India time, e.g. "12 Nov, 4:05 pm". The year is added once the date is in another IST year, so old orders can't be misread. */
 export function istDateTime(d: Date | string | null): string {
-  return d ? new Date(d).toLocaleString("en-IN", DATE_TIME) : "—";
+  if (!d) return "—";
+  const date = new Date(d);
+  const year: Intl.DateTimeFormatOptions = { year: "numeric", timeZone: "Asia/Kolkata" };
+  const sameYear = date.toLocaleDateString("en-IN", year) === new Date().toLocaleDateString("en-IN", year);
+  return date.toLocaleString("en-IN", sameYear ? DATE_TIME : { ...DATE_TIME, year: "numeric" });
 }
 
 export function istDate(d: Date | string | null): string {

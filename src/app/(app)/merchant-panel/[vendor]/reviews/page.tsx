@@ -1,4 +1,5 @@
 import { UiIcon } from "@/components/ui/app-icon";
+import { ExportCsvLink } from "@/components/ui/export-csv-link";
 import { requireVendorModule } from "@/lib/auth/session";
 import { summarizeRatings } from "@/core/ratings";
 import { getVendorPanelReviews } from "@/features/reviews/queries";
@@ -20,9 +21,12 @@ export default async function ReviewsPage({ params }: { params: Promise<{ vendor
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Reviews</h1>
-        <p className="mt-0.5 text-sm text-muted">What households say about your store. Replies are public.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Reviews</h1>
+          <p className="mt-0.5 text-sm text-muted">What households say about your store. Replies are public.</p>
+        </div>
+        {reviews.length > 0 && <ExportCsvLink href={`/merchant-panel/${slug}/export/reviews`} />}
       </div>
 
       <section className="grid gap-6 rounded-card border border-line bg-surface p-4 sm:grid-cols-[200px_1fr] sm:p-6">

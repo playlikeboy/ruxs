@@ -113,9 +113,9 @@ export async function replyToReview(input: unknown) {
 
 /** Admin moderation: hidden reviews leave the public list and the average. */
 export async function adminSetReviewHidden(input: unknown) {
+  await requireAdmin();
   const parsed = hideSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid input");
-  await requireAdmin();
   const db = getDb();
   const [updated] = await db
     .update(vendorReviews)

@@ -1,14 +1,16 @@
 import Link from "next/link";
-import { FileUp } from "lucide-react";
-import { ButtonLink } from "@/components/ui/button";
+import { redirect } from "next/navigation";
+import { FileUp, Search } from "lucide-react";
+import { ButtonLink, buttonClass } from "@/components/ui/button";
+import { ExportCsvLink, exportCsvHref } from "@/components/ui/export-csv-link";
 import { AdminPagination } from "@/features/admin/components/admin-pagination";
 import { STORE_STOCK_REASONS } from "@/core/store";
 import { requireSeller } from "@/features/store/seller-auth";
 import { getAdminStoreProducts } from "@/features/store/queries";
-import { parsePage } from "@/features/store/schemas";
+import { parsePage, parseSearch } from "@/features/store/schemas";
 import { getSellerStockDemand, getSellerStockLog, parseStockReason } from "@/features/store/seller-queries";
 import { FilterPills, hrefWith } from "@/features/store/seller-components/filter-pills";
-import { PAGE, PageHeader, Panel, panelLink, rowLink } from "@/features/store/seller-components/seller-ui";
+import { PAGE, PageHeader, Panel, panelLink, rowLink, searchInput } from "@/features/store/seller-components/seller-ui";
 import { STOCK_REASON_LABELS, StockBadge, istDateTime } from "@/features/store/seller-components/store-labels";
 
 export const metadata = { title: "Inventory" };
@@ -20,12 +22,17 @@ export default async function SellerInventoryPage({ searchParams }: { searchPara
   const page = parsePage(sp.page);
   const base = "/seller-portal/inventory";
 
+  const q = parseSearch(sp.q);
+
   const [log, low, out, demand] = await Promise.all([
-    getSellerStockLog({ reason, page }),
-    getAdminStoreProducts({ filter: "low" }),
-    getAdminStoreProducts({ filter: "out" }),
+    getSellerStockLog({ reason, page, q }),
+    getAdminStoreProducts({ filter: "low", sort: "stock_asc", pageSize: 100 }),
+    getAdminStoreProducts({ filter: "out", sort: "name", pageSize: 100 }),
     getSellerStockDemand(),
   ]);
+  if (log.rows.length === 0 && log.total > 0 && page > 1) {
+    redirect(hrefWith(base, { reason: reason === "all" ? undefined : reason, q, page: log.totalPages > 1 ? String(log.totalPages) : undefined }));
+  }
   const short = [...out.rows, ...low.rows.filter((p) => !out.rows.some((o) => o.id === p.id))];
   const shortTotal = low.counts.low + low.counts.out;
 
@@ -35,9 +42,12 @@ export default async function SellerInventoryPage({ searchParams }: { searchPara
         title="Inventory"
         description="What is running short, what households are waiting for, and every stock change across the catalogue."
         actions={
-          <ButtonLink href="/seller-portal/products/import" variant="secondary" size="sm">
-            <FileUp className="h-4 w-4" aria-hidden="true" /> Bulk stock update
-          </ButtonLink>
+          <>
+            <ExportCsvLink size="sm" label="Export stock changes" href={exportCsvHref("/seller-portal/export/inventory", { reason: reason === "all" ? undefined : reason, q })} count={log.total} />
+            <ButtonLink href="/seller-portal/products/import" variant="secondary" size="sm">
+              <FileUp className="h-4 w-4" aria-hidden="true" /> Bulk stock update
+            </ButtonLink>
+          </>
         }
       />
 
@@ -45,7 +55,7 @@ export default async function SellerInventoryPage({ searchParams }: { searchPara
         <Panel
           id="short-h"
           title={<>Low and out of stock <span className="tabular-nums text-muted">({shortTotal})</span></>}
-          note={`${low.counts.out} out of stock, ${low.counts.low} low.`}
+          note={`${low.counts.out} out of stock, ${low.counts.low} low.${short.length < shortTotal ? ` Showing the first ${short.length}.` : ""} Hidden products are included.`}
           action={<Link href="/seller-portal/products?filter=low" className={panelLink}>See in Products</Link>}
         >
           {short.length === 0 ? (
@@ -59,6 +69,7 @@ export default async function SellerInventoryPage({ searchParams }: { searchPara
                       <span className="block truncate text-sm font-medium text-ink">{p.name}</span>
                       <span className="block text-xs tabular-nums text-muted">
                         {p.sku} · alert at {p.lowStockAt}
+                        {p.isActive ? "" : " · hidden"}
                       </span>
                     </span>
                     <StockBadge kind={p.stockKind} stock={p.stock} />
@@ -102,17 +113,32 @@ export default async function SellerInventoryPage({ searchParams }: { searchPara
         <h2 id="moves-h" className="text-xl font-semibold text-ink">
           Stock changes <span className="text-base font-normal tabular-nums text-muted">({log.total})</span>
         </h2>
+        <form role="search" action={base} className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+            <input name="q" type="search" defaultValue={q} placeholder="Product name or SKU" aria-label="Search stock changes by product" className={searchInput} />
+          </div>
+          {reason !== "all" && <input type="hidden" name="reason" value={reason} />}
+          <button type="submit" className={buttonClass("secondary", "md")}>
+            Search
+          </button>
+          {q && (
+            <Link href={hrefWith(base, { reason: reason === "all" ? undefined : reason })} className={`${panelLink} inline-flex min-h-11 items-center px-1`}>
+              Clear search
+            </Link>
+          )}
+        </form>
         <FilterPills
           label="Filter stock changes"
           current={reason}
           items={[
-            { value: "all", text: "All", href: base },
-            ...STORE_STOCK_REASONS.map((r) => ({ value: r, text: STOCK_REASON_LABELS[r], href: hrefWith(base, { reason: r }) })),
+            { value: "all", text: "All", href: hrefWith(base, { q }) },
+            ...STORE_STOCK_REASONS.map((r) => ({ value: r, text: STOCK_REASON_LABELS[r], href: hrefWith(base, { reason: r, q }) })),
           ]}
         />
         {log.rows.length === 0 ? (
           <p className="rounded-card border border-line bg-surface px-4 py-6 text-sm text-muted">
-            {reason === "all" ? "No stock changes yet. Restocks, orders and corrections are logged here." : "No stock changes of this kind."}
+            {q ? "No stock changes match this search." : reason === "all" ? "No stock changes yet. Restocks, orders and corrections are logged here." : "No stock changes of this kind."}
           </p>
         ) : (
           <div className="overflow-x-auto rounded-card border border-line bg-surface">

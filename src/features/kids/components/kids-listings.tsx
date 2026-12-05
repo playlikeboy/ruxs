@@ -3,8 +3,9 @@ import { ChevronRight } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatINR } from "@/core/money";
 import { providerStatusLabel, toCalendarStatus } from "@/core/kids/booking-status";
+import { dateLabelIST, todayIST } from "@/core/time";
 import type { getProviderKidsWorkspace } from "../queries";
-import { KidsBookingActions } from "./provider-booking-actions";
+import { KidsBookingActions, WorkshopSeatActions } from "./provider-booking-actions";
 
 type Workspace = Awaited<ReturnType<typeof getProviderKidsWorkspace>>;
 
@@ -59,6 +60,15 @@ export function KidsWorkshopList({ slug, workshops }: { slug: string; workshops:
   );
 }
 
+/** One line for a workshop seat: its status, attendance and whether the fee is in. */
+function seatLabel(e: { status: string; attendance: string | null; paymentMode: string; paymentStatus: string }) {
+  if (e.status !== "confirmed") return e.status === "cancelled" ? "Cancelled" : "Waiting";
+  const paid = e.paymentStatus === "paid" ? (e.paymentMode === "online" ? "paid online" : "fee collected") : e.paymentStatus === "refund_due" || e.paymentStatus === "refunded" ? "refunded" : "fee due";
+  if (e.attendance === "attended") return `Attended · ${paid}`;
+  if (e.attendance === "absent") return "Absent";
+  return `Confirmed · ${paid}`;
+}
+
 /** Who is coming: each child with the parent's notes, so the session starts prepared. */
 export function KidsChildrenList({ slug, bookings, enrollments }: { slug: string; bookings: Workspace["bookings"]; enrollments: Workspace["enrollments"] }) {
   if (bookings.length === 0 && enrollments.length === 0) {
@@ -80,20 +90,32 @@ export function KidsChildrenList({ slug, bookings, enrollments }: { slug: string
               </p>
               {child.activityNotes && <p className="mt-2 rounded-[10px] bg-butter px-3 py-2 text-xs text-warn">Parent note: {child.activityNotes}</p>}
             </div>
-            <KidsBookingActions slug={slug} bookingId={booking.id} status={toCalendarStatus(booking.bookingStatus, startsAt)} started={startsAt <= new Date()} />
+            <KidsBookingActions slug={slug} bookingId={booking.id} status={toCalendarStatus(booking.bookingStatus, startsAt)} started={startsAt <= new Date()} paymentMode={booking.paymentMode} paymentStatus={booking.paymentStatus} />
           </li>
         );
       })}
       {enrollments.map(({ enrollment, workshop, child }) => (
-        <li key={enrollment.id} className="rounded-[14px] border border-line bg-surface p-4">
-          <p className="text-sm font-semibold text-ink">
-            {child.displayName}
-            {child.schoolClass && <span className="font-normal text-muted"> · {child.schoolClass}</span>}
-          </p>
-          <p className="text-xs text-muted">
-            Workshop: {workshop.title} · starts {workshop.startDate} · <span className="capitalize">{enrollment.status}</span>
-          </p>
-          {child.activityNotes && <p className="mt-2 rounded-[10px] bg-butter px-3 py-2 text-xs text-warn">Parent note: {child.activityNotes}</p>}
+        <li key={enrollment.id} className="flex flex-col gap-3 rounded-[14px] border border-line bg-surface p-4 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-ink">
+              {child.displayName}
+              {child.schoolClass && <span className="font-normal text-muted"> · {child.schoolClass}</span>}
+            </p>
+            <p className="text-xs text-muted">
+              Workshop: {workshop.title} · starts {dateLabelIST(workshop.startDate)} · {seatLabel(enrollment)}
+            </p>
+            {child.activityNotes && <p className="mt-2 rounded-[10px] bg-butter px-3 py-2 text-xs text-warn">Parent note: {child.activityNotes}</p>}
+          </div>
+          {enrollment.status === "confirmed" && (
+            <WorkshopSeatActions
+              slug={slug}
+              enrollmentId={enrollment.id}
+              started={workshop.startDate <= todayIST()}
+              attendance={enrollment.attendance}
+              paymentMode={enrollment.paymentMode}
+              paymentStatus={enrollment.paymentStatus}
+            />
+          )}
         </li>
       ))}
     </ul>

@@ -1,318 +1,157 @@
 import { Hint } from "@/components/ui/hint";
 import Link from "next/link";
-import {
-  ArrowRight,
-  ClipboardList,
-  Plus,
-  Repeat,
-  Store,
-  Undo2,
-  Users,
-  Wallet,
-  Receipt,
-  AlertTriangle,
-  Clock,
-  LifeBuoy,
-  Settings,
-  Inbox,
-} from "lucide-react";
+import { ArrowRight, ChevronRight, Plus } from "lucide-react";
 import { formatINR } from "@/core/money";
-import { getAdminBadges, getAdminOverview } from "@/features/admin/queries";
+import { getAdminOverview, getOnboardCategories } from "@/features/admin/queries";
+import { getAdminActionQueue } from "@/features/admin/ops-queries";
+import { istDateTimeLabel } from "@/features/admin/format";
 import { StatusPill } from "@/features/consumer/components/status-pill";
 import { AdminOverviewClient } from "@/features/admin/components/admin-overview-client";
+import { buttonClass } from "@/components/ui/button";
 
 export const metadata = { title: "Overview" };
 
-const timeFmt = new Intl.DateTimeFormat("en-IN", {
-  timeZone: "Asia/Kolkata",
-  day: "numeric",
-  month: "short",
-  hour: "numeric",
-  minute: "2-digit",
-});
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export default async function AdminOverviewPage() {
-  const [o, b] = await Promise.all([getAdminOverview(), getAdminBadges()]);
+  const [o, { queue: q, today }, categories] = await Promise.all([getAdminOverview(), getAdminActionQueue(), getOnboardCategories()]);
+  const categoryLabels = Object.fromEntries(categories.map((c) => [c.id, c.label]));
 
-  const kpis = [
-    {
-      label: "Active stores",
-      value: String(o.vendors.active),
-      sub: `${o.vendors.suspended} suspended · ${o.vendors.pending} pending`,
-      href: "/admin/vendors",
-      icon: Store,
-    },
-    {
-      label: "Households",
-      value: String(o.households),
-      sub: `${o.customers} consumer connections`,
-      href: "/admin/households",
-      icon: Users,
-    },
-    {
-      label: "Active plans",
-      value: String(o.activeSubs),
-      sub: "Daily recurring subscriptions",
-      href: "/admin/households",
-      icon: Repeat,
-    },
-    {
-      label: "Open app orders",
-      value: String(o.openOrders),
-      sub: `${o.ordersToday} scheduled today`,
-      href: "/admin/orders",
-      icon: ClipboardList,
-    },
+  // Most time-critical first. Each row links to the list already filtered to those rows.
+  const queue = [
+    { n: q.stuckOrders, label: plural(q.stuckOrders, "Stuck order", "Stuck orders"), hint: "New for over 30 minutes, or still open after delivery day", href: "/admin/orders?stuck=1", urgent: true },
+    { n: q.urgentTickets, label: plural(q.urgentTickets, "Urgent ticket", "Urgent tickets"), hint: "Open tickets marked urgent", href: "/admin/tickets?status=active&priority=urgent", urgent: true },
+    { n: q.orderRefunds + q.bookingRefunds, label: plural(q.orderRefunds + q.bookingRefunds, "Refund due", "Refunds due"), hint: "Paid online, then cancelled. Pay from Payouts", href: "/admin/payouts", urgent: true },
+    { n: q.openTickets, label: plural(q.openTickets, "Open ticket", "Open tickets"), hint: "Open or in progress", href: "/admin/tickets?status=active", urgent: false },
+    { n: q.newApplications, label: plural(q.newApplications, "New application", "New applications"), hint: "Merchants to call back", href: "/admin/applications", urgent: false },
+    { n: q.pendingVendors, label: plural(q.pendingVendors, "Store pending approval", "Stores pending approval"), hint: "Created but not live yet", href: "/admin/vendors?status=pending", urgent: false },
+    { n: q.kidsToVet, label: plural(q.kidsToVet, "Kids provider to vet", "Kids providers to vet"), hint: "Hidden from parents until vetted", href: "/admin/kids", urgent: false },
+    { n: q.openPayouts, label: plural(q.openPayouts, "Withdrawal request", "Withdrawal requests"), hint: "Stores waiting for their money", href: "/admin/payouts", urgent: false },
+    { n: q.failedPayments, label: plural(q.failedPayments, "Failed payment", "Failed payments"), hint: "Online payments that failed in the last 7 days", href: "/admin/orders?payment=failed", urgent: false },
+    { n: q.unpaidOnline, label: plural(q.unpaidOnline, "Unpaid online order", "Unpaid online orders"), hint: "Checkout started, payment not finished", href: "/admin/orders?status=awaiting_payment", urgent: false },
+  ].filter((r) => r.n > 0);
+
+  const todayTiles = [
+    { label: "Orders placed", value: String(today.orders), sub: `${formatINR(today.orderValuePaise)} order value`, href: `/admin/orders?from=${today.date}&to=${today.date}` },
+    { label: "Orders delivered", value: String(today.delivered), sub: `${o.openOrders} still open`, href: "/admin/orders?status=delivered" },
+    { label: "Sessions today", value: String(today.bookings), sub: "Confirmed or completed", href: `/admin/bookings?from=${today.date}&to=${today.date}` },
+    { label: "New households", value: String(today.households), sub: `${today.tickets} ${plural(today.tickets, "ticket", "tickets")} raised today`, href: "/admin/households" },
   ];
 
-  const attention = [
-    {
-      show: b.pendingVendors > 0,
-      text: `${b.pendingVendors} ${b.pendingVendors === 1 ? "store is" : "stores are"} pending approval`,
-      href: "/admin/vendors?status=pending",
-      icon: Store,
-      badge: "Pending stores",
-      tone: "border-warn/25 bg-brand-butter",
-    },
-    {
-      show: b.newApplications > 0,
-      text: `${b.newApplications} new merchant ${b.newApplications === 1 ? "application" : "applications"} to call`,
-      href: "/admin/applications",
-      icon: Inbox,
-      badge: "Applications",
-      tone: "border-warn/25 bg-brand-butter",
-    },
-    {
-      show: b.openTickets > 0,
-      text: `${b.openTickets} open ${b.openTickets === 1 ? "ticket" : "tickets"} from households`,
-      href: "/admin/tickets",
-      icon: LifeBuoy,
-      badge: "Tickets",
-      tone: "border-accent/25 bg-brand-peach",
-    },
-    {
-      show: b.openPayouts > 0,
-      text: `${b.openPayouts} withdrawal ${b.openPayouts === 1 ? "request" : "requests"} ready for disbursement`,
-      href: "/admin/payouts",
-      icon: Wallet,
-      badge: "Withdrawals",
-      tone: "border-accent/25 bg-brand-peach",
-    },
-    {
-      show: b.refunds > 0,
-      text: `${b.refunds} customer ${b.refunds === 1 ? "refund" : "refunds"} due to households`,
-      href: "/admin/payouts",
-      icon: Undo2,
-      badge: "Refunds due",
-      tone: "border-bad/25 bg-bad/5",
-    },
-  ].filter((a) => a.show);
+  const totals = [
+    { label: "Active stores", value: o.vendors.active, sub: `${o.vendors.pending} pending · ${o.vendors.suspended} suspended`, href: "/admin/vendors" },
+    { label: "Households", value: o.households, sub: `${o.customers} store connections`, href: "/admin/households" },
+    { label: "Active plans", value: o.activeSubs, sub: "Recurring deliveries", href: "/admin/vendors" },
+    { label: "Open app orders", value: o.openOrders, sub: `${o.ordersToday} to deliver today`, href: "/admin/orders" },
+  ];
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <Hint id="admin-overview">
         New merchants apply at /apply and show up under Applications. Call them, add notes, then approve to create the store and its login.
       </Hint>
-      {/* Top Welcome & Quick Actions Bar */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-            Platform overview
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Stores, households, order volume and the queues that need action.
+          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-[28px]">Overview</h1>
+          <p className="mt-1 text-sm text-muted">What needs you now, today&apos;s numbers, then the last 30 days.</p>
+        </div>
+        <Link href="/admin/vendors/new" className={buttonClass("primary", "md")}>
+          <Plus className="h-4 w-4" aria-hidden="true" /> New vendor
+        </Link>
+      </div>
+
+      <section aria-labelledby="needs-action" className="space-y-2">
+        <h2 id="needs-action" className="text-base font-semibold text-ink">
+          Needs action
+        </h2>
+        {queue.length === 0 ? (
+          <p className="rounded-card border border-line bg-surface px-4 py-5 text-sm text-muted">
+            <span className="font-semibold text-ink">Nothing is waiting.</span> No stuck orders, refunds, tickets, applications, vetting or withdrawals need you right now.
           </p>
-        </div>
+        ) : (
+          <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+            {queue.map((r) => (
+              <li key={r.label}>
+                <Link href={r.href} className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition hover:bg-bg/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+                  <span className={"flex h-9 min-w-9 items-center justify-center rounded-control px-2 text-base font-bold tabular-nums " + (r.urgent ? "bg-blush text-bad" : "bg-butter text-warn")}>{r.n}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-ink">{r.label}</span>
+                    <span className="block truncate text-xs text-muted">{r.hint}</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/admin/invoices"
-            className="flex h-10 items-center gap-2 rounded-control border border-line bg-surface px-3.5 text-xs font-semibold text-ink transition hover:bg-bg"
-          >
-            <Receipt className="h-4 w-4" aria-hidden="true" />
-            <span>Invoices</span>
-          </Link>
-          <Link
-            href="/admin/payouts"
-            className="flex h-10 items-center gap-2 rounded-control border border-line bg-surface px-3.5 text-xs font-semibold text-ink transition hover:bg-bg"
-          >
-            <Wallet className="h-4 w-4" aria-hidden="true" />
-            <span>Payouts</span>
-            {b.openPayouts > 0 && (
-              <span className="rounded-full bg-accent px-1.5 py-px text-[10px] font-bold text-white tabular-nums">
-                {b.openPayouts}
-                <span className="sr-only"> open</span>
-              </span>
-            )}
-          </Link>
-          <Link
-            href="/admin/vendors/new"
-            className="flex h-10 items-center gap-2 rounded-control bg-accent px-4 text-xs font-bold text-white shadow-2xs transition hover:bg-accent/90"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>New vendor</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* Primary KPI Summary Grid */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {kpis.map((k) => {
-          const Icon = k.icon;
-          return (
-            <Link
-              key={k.label}
-              href={k.href}
-              className="group rounded-card border border-line bg-surface p-4 transition hover:border-ink/40"
-            >
-              <div className="flex items-center justify-between text-muted">
-                <p className="text-xs font-medium">{k.label}</p>
-                <Icon className="h-4 w-4 text-muted group-hover:text-accent transition-colors" aria-hidden="true" />
-              </div>
-              <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-ink sm:text-3xl">
-                {k.value}
-              </p>
-              <p className="mt-0.5 text-xs text-muted truncate">{k.sub}</p>
+      <section aria-labelledby="today" className="space-y-2">
+        <h2 id="today" className="text-base font-semibold text-ink">
+          Today
+        </h2>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {todayTiles.map((k) => (
+            <Link key={k.label} href={k.href} className="rounded-card border border-line bg-surface p-4 transition hover:border-ink/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              <p className="text-xs font-medium text-muted">{k.label}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-ink sm:text-[28px]">{k.value}</p>
+              <p className="mt-0.5 truncate text-xs text-muted">{k.sub}</p>
             </Link>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      </section>
 
-      {/* Main Visual Client Dashboard with GMV breakdown and Category distribution */}
-      <AdminOverviewClient data={o} />
-
-      {/* Feed & Action Items Section */}
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-        {/* Latest Orders Stream */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-muted" aria-hidden="true" />
-              <h2 className="text-sm font-bold uppercase tracking-wider text-ink">
-                Latest app orders
-              </h2>
-            </div>
-            <Link href="/admin/orders" className="text-xs font-semibold text-accent hover:underline">
-              All orders ({o.openOrders} open)
-              <ArrowRight className="ml-1 inline h-3.5 w-3.5" aria-hidden="true" />
+      <section aria-labelledby="platform" className="space-y-2">
+        <h2 id="platform" className="text-base font-semibold text-ink">
+          Platform
+        </h2>
+        <dl className="grid grid-cols-2 divide-line overflow-hidden rounded-card border border-line bg-surface max-lg:[&>*:nth-child(-n+2)]:border-b max-lg:[&>*:nth-child(odd)]:border-r lg:grid-cols-4 lg:divide-x">
+          {totals.map((k) => (
+            <Link key={k.label} href={k.href} className="block border-line p-4 transition hover:bg-bg/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+              <dt className="text-xs font-medium text-muted">{k.label}</dt>
+              <dd className="mt-1 text-xl font-bold tabular-nums text-ink">{k.value}</dd>
+              <dd className="mt-0.5 truncate text-xs text-muted">{k.sub}</dd>
             </Link>
-          </div>
+          ))}
+        </dl>
+      </section>
 
-          {o.recent.length === 0 ? (
-            <p className="rounded-card border border-line bg-surface p-8 text-center text-sm text-muted">
-              No app orders recorded yet.
-            </p>
-          ) : (
-            <div className="overflow-hidden rounded-card border border-line bg-surface">
-              <ul className="divide-y divide-line">
-                {o.recent.map(({ order, vendorName }) => (
-                  <li
-                    key={order.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="truncate font-semibold text-ink text-xs sm:text-sm">
-                          {vendorName}
-                        </p>
-                        <span className="font-mono text-[11px] text-muted rounded bg-bg px-1.5 py-0.5">
-                          {order.number}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-muted mt-0.5">
-                        {timeFmt.format(new Date(order.createdAt))}
-                      </p>
-                    </div>
+      {/* 30-day volume and category distribution */}
+      <AdminOverviewClient data={o} categoryLabels={categoryLabels} />
 
-                    <div className="flex shrink-0 items-center gap-3">
-                      <span className="font-mono text-xs sm:text-sm font-bold tabular-nums text-ink">
-                        {formatINR(order.totalPaise)}
-                      </span>
-                      <StatusPill status={order.status} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
-
-        {/* Action Center / Needs Attention */}
-        <section className="space-y-3">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-warn" aria-hidden="true" />
-            <h2 className="text-sm font-bold uppercase tracking-wider text-ink">
-              Needs action
-            </h2>
-          </div>
-
-          {attention.length === 0 ? (
-            <div className="space-y-1 rounded-card border border-line bg-surface p-5 text-center text-xs text-muted">
-              <p className="font-semibold text-ink">Nothing waiting</p>
-              <p>No applications, pending stores, tickets, withdrawals or refunds need action.</p>
-            </div>
-          ) : (
-            <ul className="space-y-2.5">
-              {attention.map((a) => {
-                const Icon = a.icon;
-                return (
-                  <li key={a.text}>
-                    <Link
-                      href={a.href}
-                      className={
-                        "flex items-start gap-3 rounded-control border p-4 text-xs font-medium transition hover:border-ink/30 " +
-                        a.tone
-                      }
-                    >
-                      <Icon className="h-5 w-5 shrink-0 mt-0.5 text-accent" aria-hidden="true" />
-                      <div className="flex-1 min-w-0">
-                        <span className="block font-bold text-ink mb-0.5 text-xs">
-                          {a.badge}
-                        </span>
-                        <span className="text-muted leading-relaxed">{a.text}</span>
-                      </div>
-                      <ArrowRight className="h-4 w-4 shrink-0 text-accent mt-1" aria-hidden="true" />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {/* Quick admin links */}
-          <nav aria-labelledby="admin-shortcuts" className="space-y-2 rounded-card border border-line bg-surface p-4 text-xs">
-            <h3 id="admin-shortcuts" className="text-xs font-bold uppercase tracking-wider text-ink">
-              Shortcuts
-            </h3>
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <Link
-                href="/admin/vendors/new"
-                className="flex items-center gap-1.5 rounded-control bg-bg p-2 font-medium text-ink transition hover:bg-accent/10 hover:text-accent"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add store
-              </Link>
-              <Link
-                href="/admin/settings"
-                className="flex items-center gap-1.5 rounded-control bg-bg p-2 font-medium text-ink transition hover:bg-accent/10 hover:text-accent"
-              >
-                <Settings className="h-3.5 w-3.5" aria-hidden="true" /> Categories
-              </Link>
-              <Link
-                href="/admin/payouts"
-                className="flex items-center gap-1.5 rounded-control bg-bg p-2 font-medium text-ink transition hover:bg-accent/10 hover:text-accent"
-              >
-                <Wallet className="h-3.5 w-3.5" aria-hidden="true" /> Payouts
-              </Link>
-              <Link
-                href="/admin/tickets"
-                className="flex items-center gap-1.5 rounded-control bg-bg p-2 font-medium text-ink transition hover:bg-accent/10 hover:text-accent"
-              >
-                <LifeBuoy className="h-3.5 w-3.5" aria-hidden="true" /> Tickets
-              </Link>
-            </div>
-          </nav>
-        </section>
-      </div>
+      <section aria-labelledby="latest-orders" className="space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="latest-orders" className="text-base font-semibold text-ink">
+            Latest app orders
+          </h2>
+          <Link href="/admin/orders" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-accent hover:underline sm:min-h-0">
+            All orders <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+        {o.recent.length === 0 ? (
+          <p className="rounded-card border border-dashed border-line bg-surface px-4 py-8 text-center text-sm text-muted">No app orders yet. They show here as soon as a household checks out.</p>
+        ) : (
+          <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+            {o.recent.map(({ order, vendorName }) => (
+              <li key={order.id}>
+                <Link href={`/admin/orders/${order.id}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm transition hover:bg-bg/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-ink">{vendorName}</span>
+                    <span className="block text-xs text-muted">
+                      <span className="font-mono">{order.number}</span> · {istDateTimeLabel(order.createdAt)}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-3">
+                    <span className="font-semibold tabular-nums text-ink">{formatINR(order.totalPaise)}</span>
+                    <StatusPill status={order.status} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

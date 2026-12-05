@@ -21,6 +21,8 @@ export function ReturnActions({ ret }: { ret: AdminStoreReturn }) {
   const [restock, setRestock] = useState(true);
   const total = formatINR(ret.totalPaise);
   const next = ret.nextStatuses;
+  // Already refunded from the order page, or never paid: the last step only closes the return.
+  const owes = (ret.paymentStatus === "paid" || ret.paymentStatus === "refund_due") && ret.totalPaise > 0;
 
   const close = () => {
     if (pending) return;
@@ -54,7 +56,15 @@ export function ReturnActions({ ret }: { ret: AdminStoreReturn }) {
       )}
       {next.includes("refunded") && (
         <button type="button" disabled={pending} onClick={() => setDialog("refunded")} className={buttonClass("dark", "sm")}>
-          <IndianRupee className="h-4 w-4" aria-hidden="true" /> Refund {total}
+          {owes ? (
+            <>
+              <IndianRupee className="h-4 w-4" aria-hidden="true" /> Refund {total}
+            </>
+          ) : (
+            <>
+              <Check className="h-4 w-4" aria-hidden="true" /> Close return
+            </>
+          )}
         </button>
       )}
       {next.includes("rejected") && (
@@ -119,10 +129,13 @@ export function ReturnActions({ ret }: { ret: AdminStoreReturn }) {
         open={dialog === "refunded"}
         onClose={close}
         busy={pending}
-        icon={<IndianRupee className="h-5 w-5" />}
-        title={`Refund ${total}?`}
+        tone={owes ? "bad" : "accent"}
+        icon={owes ? <IndianRupee className="h-5 w-5" /> : <Check className="h-5 w-5" />}
+        title={owes ? `Refund ${total}?` : `Close the return for ${ret.orderNumber}?`}
         description={
-          ret.paymentMode === "online"
+          !owes
+            ? "The money for this order is already settled, so nothing is refunded. This only marks the return as finished."
+            : ret.paymentMode === "online"
             ? "A full refund goes back to the household's original payment method through Razorpay. This can't be undone."
             : "This order was cash on delivery. Return the cash by hand first; this only records that you did."
         }
@@ -132,16 +145,24 @@ export function ReturnActions({ ret }: { ret: AdminStoreReturn }) {
           onSubmit={(e) => {
             e.preventDefault();
             run(() => refundStoreReturn({ returnId: ret.id, note: note || undefined }), {
-              success: (r) => (r.refundId ? `Refund of ${formatINR(r.amountPaise)} sent` : `Refund of ${formatINR(r.amountPaise)} recorded`),
+              success: (r) => (r.amountPaise === 0 ? "Return closed" : r.refundId ? `Refund of ${formatINR(r.amountPaise)} sent` : `Refund of ${formatINR(r.amountPaise)} recorded`),
               onOk: done,
             });
           }}
         >
-          <Field label="Note" htmlFor={`rf-${ret.id}`} hint="Optional. Saved on the order.">
-            <Input id={`rf-${ret.id}`} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
+          {owes && (
+            <Field label="Note" htmlFor={`rf-${ret.id}`} hint="Optional. Saved on the order.">
+              <Input id={`rf-${ret.id}`} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+            </Field>
+          )}
           <ErrorNote>{error}</ErrorNote>
-          <DialogButtons pending={pending} onCancel={close} confirm={ret.paymentMode === "online" ? `Refund ${total}` : "Record refund"} busyText="Refunding…" danger />
+          <DialogButtons
+            pending={pending}
+            onCancel={close}
+            confirm={!owes ? "Close return" : ret.paymentMode === "online" ? `Refund ${total}` : "Record refund"}
+            busyText={owes ? "Refunding…" : "Closing…"}
+            danger={owes}
+          />
         </form>
       </AdminDialog>
     </div>

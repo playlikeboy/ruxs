@@ -56,8 +56,11 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/handler') ||
     url.pathname.startsWith('/merchant-panel') ||
     url.pathname.startsWith('/admin') ||
+    url.pathname.startsWith('/seller-portal') ||
     // Videos use HTTP range requests; let the browser stream them directly.
-    url.pathname.startsWith('/videos/')
+    url.pathname.startsWith('/videos/') ||
+    // App downloads (APK) must always come fresh from the network.
+    url.pathname.startsWith('/downloads/')
   ) {
     return;
   }

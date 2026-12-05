@@ -1,4 +1,5 @@
 import { requireVendorModule } from "@/lib/auth/session";
+import { ExportCsvLink } from "@/components/ui/export-csv-link";
 import { addDaysIST, todayIST } from "@/core/time";
 import { getVendorBills } from "@/features/billing/queries";
 import { GenerateBillsButton } from "@/features/billing/components/generate-bills-button";
@@ -29,6 +30,14 @@ export default async function BillsPage({
         description="Monthly itemised bills, worked out from each household's khata."
         action={access.role === "owner" ? <GenerateBillsButton slug={slug} defaultPeriod={lastPeriod} currentPeriod={currentPeriod} /> : undefined}
       />
+
+      {/* Money files are for the owner only; the export route refuses everyone else. */}
+      {access.role === "owner" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportCsvLink href={`/merchant-panel/${slug}/export/bills`} label="Export bills" count={bills.length} />
+          <ExportCsvLink href={`/merchant-panel/${slug}/export/ledger`} label="Export khata" />
+        </div>
+      )}
 
       {bills.length === 0 ? (
         <EmptyState

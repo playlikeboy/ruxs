@@ -18,14 +18,20 @@ export function StockAdjuster({ productId, stock }: { productId: string; stock: 
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  const n = Math.trunc(Number(qty));
-  const delta = Number.isFinite(n) && n > 0 ? (direction === "add" ? n : -n) : 0;
-  const after = Math.max(0, stock + delta);
+  const typed = qty.trim();
+  const n = /^\d+$/.test(typed) ? Number(typed) : 0;
+  const delta = n > 0 ? (direction === "add" ? n : -n) : 0;
+  const after = stock + delta;
+  const tooMany = after < 0;
+  const notWhole = typed !== "" && !/^\d+$/.test(typed);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (notWhole) return setError("Enter a whole number of units");
     if (delta === 0) return setError("Enter how many units to add or remove");
+    if (tooMany) return setError(`Only ${stock} in stock, so you can remove at most ${stock}`);
+    if (reason === "adjust" && !note.trim()) return setError("Add a short note saying why, so the stock log explains the correction");
     start(async () => {
       const res = await adjustStock({ productId, delta, reason, note: note || undefined });
       if (!res.ok) {
@@ -51,6 +57,7 @@ export function StockAdjuster({ productId, stock }: { productId: string; stock: 
             onClick={() => {
               setDirection(dir);
               setReason(dir === "add" ? "restock" : "adjust");
+              setError(null);
             }}
             className={
               "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-control border text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
@@ -64,27 +71,39 @@ export function StockAdjuster({ productId, stock }: { productId: string; stock: 
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Units" htmlFor="sa-qty">
-          <Input id="sa-qty" inputMode="numeric" type="number" min={1} step={1} value={qty} onChange={(e) => setQty(e.target.value)} className="tabular-nums" />
+          <Input id="sa-qty" inputMode="numeric" type="number" min={1} max={direction === "remove" ? stock : 100000} step={1} value={qty} onChange={(e) => setQty(e.target.value)} className="tabular-nums" />
         </Field>
         <Field label="Reason" htmlFor="sa-reason">
           <Select id="sa-reason" value={reason} onChange={(e) => setReason(e.target.value as "restock" | "adjust")}>
-            <option value="restock">Restock</option>
+            {direction === "add" && <option value="restock">Restock</option>}
             <option value="adjust">Correction</option>
           </Select>
         </Field>
       </div>
-      <Field label="Note" htmlFor="sa-note" hint="Optional, e.g. supplier invoice or damaged units.">
-        <Input id="sa-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+      <Field label={reason === "adjust" ? "Note (needed for a correction)" : "Note"} htmlFor="sa-note" hint={reason === "adjust" ? "Say why, e.g. stock count or damaged in transit." : "Optional, e.g. supplier invoice number."}>
+        <Input id="sa-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} list="sa-note-ideas" />
+        <datalist id="sa-note-ideas">
+          {(reason === "adjust" ? ["Stock count", "Damaged", "Lost or missing", "Sent back to supplier", "Sample or display unit"] : ["Supplier delivery", "Opening stock"]).map((t) => (
+            <option key={t} value={t} />
+          ))}
+        </datalist>
       </Field>
       <p className="text-sm text-muted" aria-live="polite">
-        Stock <span className="font-semibold tabular-nums text-ink">{stock}</span> → <span className="font-semibold tabular-nums text-ink">{after}</span>
+        {tooMany ? (
+          <span className="font-medium text-bad">Only {stock} in stock. You can remove at most {stock}.</span>
+        ) : (
+          <>
+            Stock <span className="font-semibold tabular-nums text-ink">{stock}</span> → <span className="font-semibold tabular-nums text-ink">{after}</span>
+            {delta !== 0 && after === 0 ? " (out of stock)" : ""}
+          </>
+        )}
       </p>
       {error && (
         <p role="alert" className="rounded-[10px] bg-blush px-3 py-2 text-sm font-medium text-bad">
           {error}
         </p>
       )}
-      <button type="submit" disabled={pending || delta === 0} aria-busy={pending} className={buttonClass("dark", "md", "w-full")}>
+      <button type="submit" disabled={pending || delta === 0 || tooMany} aria-busy={pending} className={buttonClass("dark", "md", "w-full")}>
         {pending ? "Updating…" : "Update stock"}
       </button>
     </form>

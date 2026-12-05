@@ -47,7 +47,7 @@ import {
 import { renderEmailHtml, sendUserEmailIfAllowed } from "@/features/notifications/service";
 import { APP_URL } from "@/lib/app-url";
 import { refundRazorpayPayment } from "@/lib/razorpay";
-import { queueAutoForward } from "./fulfilment";
+import { queueAutoForward, queuePartnerCancelNotice } from "./fulfilment";
 import { isUniqueViolation, loadShippingZones, loadStoreSettings, StoreRuleError, toPublicSettings, type StoreConn, type StoreDb, type StoreTx } from "./settings";
 import { queueBackInStock } from "./stock-alerts";
 
@@ -503,6 +503,8 @@ export async function transitionStoreOrder(db: StoreDb, input: TransitionStoreOr
       queueStoreEmail(result.orderId, input.to);
     }
     queueBackInStock(result.backInStock);
+    // Whoever cancelled (household, team or the payment hold), a partner already holding the order must be told to stop.
+    if (input.to === "cancelled") queuePartnerCancelNotice(result.orderId);
     return result;
   } catch (err) {
     if (err instanceof StoreRuleError) return { ok: false, error: err.message, rule: true };
@@ -672,11 +674,19 @@ export async function refundStoreOrderCore(
     const note = input.note || `RUXs Store ${order.orderNumber} refund by ${input.actorId}`;
     const refundIds: string[] = alreadyRefunded.map((p) => p.refundId!);
     amountPaise = alreadyRefunded.reduce((n, p) => n + p.amountPaise, 0);
+    // Set when money left through Razorpay but its refund id could not be saved.
+    let unrecorded = false;
     for (const payment of pending) {
       let refund: { id: string };
       try {
         refund = await refundRazorpayPayment(payment.razorpayPaymentId!, payment.amountPaise, note);
       } catch (err) {
+        if (unrecorded) {
+          // An earlier refund in this run is not on record, so a retry would send it again:
+          // keep the order claimed as refunded and finish the rest by hand.
+          console.error("[store] refund partly sent and not fully recorded", { orderId: order.id, failedPaymentId: payment.id });
+          return { ok: false, error: "Part of this refund went through but the rest failed. Do not retry here: finish it in the Razorpay dashboard." };
+        }
         // Payments refunded so far keep their refund id, so a retry only sends the rest.
         await unclaim();
         return { ok: false, error: err instanceof Error ? err.message : "Razorpay refund failed" };
@@ -687,6 +697,7 @@ export async function refundStoreOrderCore(
       try {
         await db.update(storePayments).set({ refundId: refund.id, refundedAt: new Date() }).where(eq(storePayments.id, payment.id));
       } catch (err) {
+        unrecorded = true;
         console.error("[store] refund sent but not recorded", { orderId: order.id, paymentId: payment.id, refundId: refund.id, error: err instanceof Error ? err.message : err });
       }
     }

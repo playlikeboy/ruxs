@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 
-import { and, count, desc, eq, gte, inArray, isNull, or, sql, sum, ilike } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, or, sql, sum, ilike } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   bookings,
@@ -10,6 +10,7 @@ import {
   consumers,
   customers,
   invoices,
+  kidsServices,
   ledgerEntries,
   localities,
   platformAdmins,
@@ -94,7 +95,8 @@ export async function getAdminOverview() {
     db
       .select({ n: count(), total: sum(bookings.pricePaise) })
       .from(bookings)
-      .where(gte(bookings.createdAt, since)),
+      // Booked sessions only: unpaid holds and cancelled sessions are not volume.
+      .where(and(gte(bookings.createdAt, since), inArray(bookings.status, ["confirmed", "done"]))),
     db
       .select({
         n: count(),
@@ -202,6 +204,10 @@ export interface AdminVendorListOptions {
   q?: string;
   status?: string;
   categoryId?: string;
+  vendorType?: string;
+  /** Exact area name, as listed in `areas`. */
+  area?: string;
+  sort?: "newest" | "oldest" | "name" | "name_desc";
   page?: number;
   limit?: number;
 }
@@ -213,7 +219,6 @@ export async function getAdminVendorList(qOrOpts?: string | AdminVendorListOptio
   const opts: AdminVendorListOptions =
     typeof qOrOpts === "string" ? { q: qOrOpts } : qOrOpts ?? {};
 
-  const page = Math.max(1, opts.page ?? 1);
   const limit = Math.max(1, Math.min(100, opts.limit ?? 25));
 
   // Filter, count and paginate in SQL; per-vendor counts only for the page shown.
@@ -222,6 +227,8 @@ export async function getAdminVendorList(qOrOpts?: string | AdminVendorListOptio
   const where = and(
     opts.status ? eq(vendors.status, opts.status as (typeof vendors.$inferSelect)["status"]) : undefined,
     opts.categoryId ? eq(vendors.categoryId, opts.categoryId) : undefined,
+    opts.vendorType ? eq(vendors.vendorType, opts.vendorType) : undefined,
+    opts.area ? eq(vendors.area, opts.area) : undefined,
     pattern
       ? or(
           ilike(vendors.name, pattern),
@@ -234,30 +241,43 @@ export async function getAdminVendorList(qOrOpts?: string | AdminVendorListOptio
       : undefined
   );
 
-  const [statusRows, [filteredRow], pageRows] = await Promise.all([
+  const order =
+    opts.sort === "oldest" ? [asc(vendors.createdAt), asc(vendors.id)] : opts.sort === "name" ? [asc(sql`lower(${vendors.name})`), asc(vendors.id)] : opts.sort === "name_desc" ? [desc(sql`lower(${vendors.name})`), asc(vendors.id)] : [desc(vendors.createdAt), asc(vendors.id)];
+
+  const [statusRows, [filteredRow], typeRows, areaRows] = await Promise.all([
     db.select({ status: vendors.status, n: count() }).from(vendors).groupBy(vendors.status),
     db.select({ n: count() }).from(vendors).where(where),
-    db
-      .select()
-      .from(vendors)
-      .where(where)
-      .orderBy(desc(vendors.createdAt))
-      .limit(limit)
-      .offset((page - 1) * limit),
+    db.select({ vendorType: vendors.vendorType, n: count() }).from(vendors).groupBy(vendors.vendorType),
+    db.select({ area: vendors.area, city: vendors.city, n: count() }).from(vendors).groupBy(vendors.area, vendors.city).orderBy(vendors.city, vendors.area),
   ]);
+  // A page past the end (stale link, or rows removed since) shows the last page, never an empty one.
+  const lastPage = Math.ceil((filteredRow?.n ?? 0) / limit) || 1;
+  const page = Math.min(Math.max(1, Math.floor(Number.isFinite(opts.page) ? opts.page! : 1)), lastPage);
+  // The id tie-breaker keeps rows from repeating or going missing between pages when two sort keys are equal.
+  const pageRows = await db
+    .select()
+    .from(vendors)
+    .where(where)
+    .orderBy(...order)
+    .limit(limit)
+    .offset((page - 1) * limit);
 
   const ids = pageRows.map((v) => v.id);
-  const [productCounts, customerCounts] = ids.length
+  // Catalogue size whatever the store's type: products, bookable services and kids classes.
+  const [productCounts, serviceCounts, kidsCounts, customerCounts] = ids.length
     ? await Promise.all([
         db
           .select({ vendorId: products.vendorId, n: count() })
           .from(products)
           .where(and(inArray(products.vendorId, ids), isNull(products.archivedAt)))
           .groupBy(products.vendorId),
+        db.select({ vendorId: services.vendorId, n: count() }).from(services).where(and(inArray(services.vendorId, ids), isNull(services.archivedAt))).groupBy(services.vendorId),
+        db.select({ vendorId: kidsServices.vendorId, n: count() }).from(kidsServices).where(and(inArray(kidsServices.vendorId, ids), isNull(kidsServices.archivedAt))).groupBy(kidsServices.vendorId),
         db.select({ vendorId: customers.vendorId, n: count() }).from(customers).where(inArray(customers.vendorId, ids)).groupBy(customers.vendorId),
       ])
-    : [[], []];
-  const p = new Map(productCounts.map((r) => [r.vendorId, r.n]));
+    : [[], [], [], []];
+  const p = new Map<string, number>();
+  for (const r of [...productCounts, ...serviceCounts, ...kidsCounts]) p.set(r.vendorId, (p.get(r.vendorId) ?? 0) + r.n);
   const c = new Map(customerCounts.map((r) => [r.vendorId, r.n]));
 
   const byStatus = new Map(statusRows.map((r) => [r.status, r.n]));
@@ -274,6 +294,8 @@ export async function getAdminVendorList(qOrOpts?: string | AdminVendorListOptio
   return {
     rows: pageRows.map((v) => ({ vendor: v, products: p.get(v.id) ?? 0, customers: c.get(v.id) ?? 0 })),
     counts,
+    types: typeRows.map((r) => ({ vendorType: r.vendorType, count: r.n })),
+    areas: areaRows.map((r) => ({ area: r.area, city: r.city, count: r.n })),
     total,
     totalPages,
     page,

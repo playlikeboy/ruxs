@@ -48,7 +48,11 @@ export const markBookingSchema = z.object({
   bookingId: id,
   outcome: z.enum(["done", "no_show", "cancelled"]),
   reason: z.string().trim().max(200).optional(),
+  // "done" on a pay-at-session booking: false leaves the fee as still due.
+  cashCollected: z.boolean().optional(),
 });
+
+export const collectCashSchema = z.object({ slug, bookingId: id });
 
 export const saveServiceSchema = z.object({
   slug,

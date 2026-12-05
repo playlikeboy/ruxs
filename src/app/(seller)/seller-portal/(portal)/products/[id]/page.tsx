@@ -22,6 +22,10 @@ export default async function SellerProductPage({ params }: { params: Promise<{ 
   const { product: p, movements, categories, unitsSold } = data;
   const stock = stockLabel(p.stock, p.lowStockAt);
   const archived = p.archivedAt != null;
+  // Remount the form only when something it edits was saved. Keying on updatedAt
+  // would also remount it on a stock change and throw away half-typed edits.
+  const { stock: _stock, updatedAt: _updatedAt, createdAt: _createdAt, archivedAt: _archivedAt, ...formFields } = p;
+  const formKey = JSON.stringify(formFields);
 
   return (
     <div className={PAGE}>
@@ -33,7 +37,7 @@ export default async function SellerProductPage({ params }: { params: Promise<{ 
             {archived ? <Badge tone="neutral">Archived {istDate(p.archivedAt)}</Badge> : p.isActive ? <Badge tone="good">Live</Badge> : <Badge tone="warn">Hidden</Badge>}
             <StockBadge kind={stock.kind} stock={p.stock} />
             <span className="text-xs tabular-nums text-muted">
-              {p.sku} · {unitsSold} sold · updated {istDateTime(p.updatedAt)}
+              {p.sku} · {unitsSold} sold · alert at {p.lowStockAt} · updated {istDateTime(p.updatedAt)}
             </span>
           </>
         }
@@ -61,7 +65,7 @@ export default async function SellerProductPage({ params }: { params: Promise<{ 
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 rounded-card border border-line bg-surface p-4 sm:p-6">
-          <StoreProductForm key={p.updatedAt.toISOString()} product={p} categories={categories} />
+          <StoreProductForm key={formKey} product={p} categories={categories} />
         </div>
 
         <aside className="space-y-6">
@@ -69,7 +73,7 @@ export default async function SellerProductPage({ params }: { params: Promise<{ 
             {archived ? <p className="text-sm text-muted">Restore the product to change stock.</p> : <StockAdjuster key={p.stock} productId={p.id} stock={p.stock} />}
           </Panel>
 
-          <Panel id="log-h" title="Stock log" note="Newest 30 changes." action={<Link href="/seller-portal/inventory" className={panelLink}>All stock changes</Link>}>
+          <Panel id="log-h" title="Stock log" note="Newest 30 changes." action={<Link href={`/seller-portal/inventory?q=${encodeURIComponent(p.sku)}`} className={panelLink}>All changes for this product</Link>}>
             {movements.length === 0 ? (
               <p className="px-4 py-5 text-sm text-muted">No stock changes yet.</p>
             ) : (

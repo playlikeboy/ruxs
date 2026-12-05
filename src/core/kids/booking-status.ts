@@ -10,7 +10,7 @@
  * provider never answered before the start time is shown as expired.
  */
 
-export type KidsBookingStatus = "held" | "confirmed" | "completed" | "cancelled";
+export type KidsBookingStatus = "held" | "confirmed" | "completed" | "no_show" | "cancelled";
 
 /** Status every new guardian request starts in. */
 export const KIDS_AWAITING_PROVIDER = "held" satisfies KidsBookingStatus;
@@ -40,6 +40,7 @@ export function toCalendarStatus(status: string, startsAt: Date, now: Date = new
 
 export function guardianStatusLabel(status: string, startsAt: Date, now: Date = new Date()) {
   if (status === KIDS_AWAITING_PROVIDER) return startsAt > now ? "Awaiting provider" : "Not accepted";
+  if (status === "no_show") return "Missed";
   return LABELS[status] ?? status;
 }
 
@@ -51,6 +52,7 @@ export function providerStatusLabel(status: string, startsAt: Date, now: Date = 
 const LABELS: Record<string, string> = {
   confirmed: "Confirmed",
   completed: "Completed",
+  no_show: "No-show",
   cancelled: "Cancelled",
 };
 

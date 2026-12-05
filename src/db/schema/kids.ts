@@ -125,10 +125,17 @@ export const kidsServiceBookings = pgTable(
     materialFeeSnapshotPaise: integer("material_fee_snapshot_paise").notNull().default(0),
     paymentRef: text("payment_ref"),
     paymentStatus: text("payment_status").notNull().default("unpaid"), // unpaid, paid, refund_due, refunded, pass_redeemed
-    bookingStatus: text("booking_status").notNull().default("confirmed"), // held, confirmed, completed, cancelled
+    bookingStatus: text("booking_status").notNull().default("confirmed"), // held, confirmed, completed, no_show, cancelled
     heldUntil: timestamp("held_until", { withTimezone: true }),
     cancellationReason: text("cancellation_reason"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    // Status tracking and money state (0027, docs/CLASS_PAYMENTS_AND_PAYOUTS.md)
+    paymentMode: text("payment_mode").notNull().default("pay_at_session"), // online, pay_at_session
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }), // marked completed or no-show
+    cancelledBy: text("cancelled_by"), // household, provider, admin, system
+    collectedAt: timestamp("collected_at", { withTimezone: true }), // pay-at-session cash received by the provider
+    refundPaise: integer("refund_paise").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -140,9 +147,12 @@ export const kidsServiceBookings = pgTable(
       .on(t.vendorId, t.startsAt)
       .where(sql`${t.bookingStatus} in ('held', 'confirmed')`),
     check("kids_bookings_mode_check", sql`${t.deliveryMode} in ('home', 'studio', 'online')`),
-    check("kids_bookings_status_check", sql`${t.bookingStatus} in ('held', 'confirmed', 'completed', 'cancelled')`),
+    check("kids_bookings_status_v2_check", sql`${t.bookingStatus} in ('held', 'confirmed', 'completed', 'no_show', 'cancelled')`), // 0027 added no_show
     check("kids_bookings_payment_status_check", sql`${t.paymentStatus} in ('unpaid', 'paid', 'refund_due', 'refunded', 'pass_redeemed')`),
     check("kids_bookings_price_check", sql`${t.priceSnapshotPaise} >= 0 and ${t.materialFeeSnapshotPaise} >= 0`), // 0026
+    check("kids_bookings_cancelled_by_check", sql`${t.cancelledBy} is null or ${t.cancelledBy} in ('household', 'provider', 'admin', 'system')`), // 0027
+    check("kids_bookings_refund_check", sql`${t.refundPaise} >= 0 and ${t.refundPaise} <= ${t.priceSnapshotPaise} + ${t.materialFeeSnapshotPaise}`), // 0027
+    check("kids_bookings_payment_mode_check", sql`${t.paymentMode} in ('online', 'pay_at_session')`), // 0027
   ]
 );
 
@@ -236,6 +246,13 @@ export const kidsWorkshopEnrollments = pgTable(
     paymentRef: text("payment_ref"),
     cancellationReason: text("cancellation_reason"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    // Attendance and money state (0027, docs/CLASS_PAYMENTS_AND_PAYOUTS.md)
+    paymentMode: text("payment_mode").notNull().default("pay_at_session"), // online, pay_at_session
+    attendance: text("attendance"), // attended, absent; null until the provider marks it
+    attendanceMarkedAt: timestamp("attendance_marked_at", { withTimezone: true }),
+    cancelledBy: text("cancelled_by"), // household, provider, admin, system
+    collectedAt: timestamp("collected_at", { withTimezone: true }),
+    refundPaise: integer("refund_paise").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -249,6 +266,10 @@ export const kidsWorkshopEnrollments = pgTable(
     check("kids_enrollments_status_check", sql`${t.status} in ('pending', 'confirmed', 'cancelled', 'waitlisted')`),
     check("kids_enrollments_payment_check", sql`${t.paymentStatus} in ('unpaid', 'paid', 'refund_due', 'refunded', 'pass_redeemed')`),
     check("kids_workshop_enrollments_price_check", sql`${t.priceSnapshotPaise} >= 0`), // 0026
+    check("kids_enrollments_cancelled_by_check", sql`${t.cancelledBy} is null or ${t.cancelledBy} in ('household', 'provider', 'admin', 'system')`), // 0027
+    check("kids_enrollments_refund_check", sql`${t.refundPaise} >= 0 and ${t.refundPaise} <= ${t.priceSnapshotPaise}`), // 0027
+    check("kids_enrollments_payment_mode_check", sql`${t.paymentMode} in ('online', 'pay_at_session')`), // 0027
+    check("kids_enrollments_attendance_check", sql`${t.attendance} is null or ${t.attendance} in ('attended', 'absent')`), // 0027
   ]
 );
 

@@ -1,4 +1,5 @@
 import { requireVendorModule } from "@/lib/auth/session";
+import { ExportCsvLink, exportCsvHref } from "@/components/ui/export-csv-link";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { todayIST } from "@/core/time";
@@ -36,6 +37,10 @@ export default async function VendorMonthlyBillsPage({
         description="Itemised statements, worked out from each household's khata."
         action={access.role === "owner" ? <GenerateBillsButton slug={slug} defaultPeriod={month} currentPeriod={todayIST().substring(0, 7)} /> : undefined}
       />
+
+      {access.role === "owner" && bills.length > 0 && (
+        <ExportCsvLink href={exportCsvHref(`/merchant-panel/${slug}/export/bills`, { period: month })} label="Export bills" count={bills.length} />
+      )}
 
       {bills.length === 0 ? (
         <EmptyState

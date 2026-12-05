@@ -9,6 +9,7 @@ import { periodBounds } from "@/features/billing/period";
 export interface AdminInvoiceFilters {
   period?: string;
   status?: string;
+  vendorId?: string;
   q?: string;
   page?: number;
   limit?: number;
@@ -30,6 +31,9 @@ export async function getAdminInvoices(filters: AdminInvoiceFilters = {}) {
   }
   if (filters.status) {
     conditions.push(eq(invoices.status, filters.status));
+  }
+  if (filters.vendorId) {
+    conditions.push(eq(invoices.vendorId, filters.vendorId));
   }
   if (filters.q?.trim()) {
     // Escape LIKE wildcards so a search for "50%" matches literally.

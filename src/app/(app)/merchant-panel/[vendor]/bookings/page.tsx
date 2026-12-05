@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ExportCsvLink, exportCsvHref } from "@/components/ui/export-csv-link";
 import { Clock } from "lucide-react";
 import { requireVendorModule } from "@/lib/auth/session";
 import { formatINR } from "@/core/money";
@@ -102,9 +103,15 @@ export default async function BookingsPage({
         title="Calendar"
         description="Every session in one place. Tap a booking to call, get directions or mark it done."
         action={
-          <Link href={`/merchant-panel/${slug}/availability`} className={buttonClass("secondary", "sm")}>
-            <Clock className="h-4 w-4" aria-hidden="true" /> Hours & time off
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Every booking in the list's tab (all of them from the calendar views). Drivers cannot export. */}
+            {access.role !== "driver" && (
+              <ExportCsvLink size="sm" href={exportCsvHref(`/merchant-panel/${slug}/export/bookings`, { tab: view === "list" ? tab : undefined })} />
+            )}
+            <Link href={`/merchant-panel/${slug}/availability`} className={buttonClass("secondary", "sm")}>
+              <Clock className="h-4 w-4" aria-hidden="true" /> Hours & time off
+            </Link>
+          </div>
         }
       />
 

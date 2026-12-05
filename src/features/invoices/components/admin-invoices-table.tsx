@@ -4,7 +4,7 @@ import Link from "next/link";
 import { formatINR } from "@/core/money";
 import { InvoiceStatusPill } from "./invoice-status-pill";
 import { MarkPaidButton, RegenerateInvoiceButton } from "./admin-invoice-actions";
-import { ExportButton, type ExportData } from "@/features/admin/components/export-button";
+import { AdminExportCsvLink } from "@/features/admin/components/export-button";
 
 interface InvoiceRowItem {
   invoice: {
@@ -40,49 +40,11 @@ export function AdminInvoicesTable({
 }: {
   rows: InvoiceRowItem[];
 }) {
-  const getExportData = (): ExportData => {
-    return {
-      headers: [
-        "Invoice Number",
-        "Period",
-        "Vendor",
-        "Vendor Phone",
-        "Customer",
-        "Customer Phone",
-        "Address",
-        "Opening (Rs)",
-        "Charges (Rs)",
-        "Payments (Rs)",
-        "Closing (Rs)",
-        "Status",
-        "Date",
-      ],
-      rows: rows.map((r) => [
-        r.invoice.number,
-        r.invoice.period,
-        r.vendor.name,
-        r.vendor.phone,
-        r.customer.name,
-        r.customer.phone,
-        `${r.customer.flat}, ${r.customer.tower !== "-" ? r.customer.tower + ", " : ""}${r.customer.society}`,
-        (r.invoice.openingPaise / 100).toFixed(2),
-        (r.invoice.chargesPaise / 100).toFixed(2),
-        (r.invoice.paymentsPaise / 100).toFixed(2),
-        (r.invoice.closingPaise / 100).toFixed(2),
-        r.invoice.status,
-        new Date(r.invoice.createdAt).toLocaleDateString("en-IN"),
-      ]),
-    };
-  };
 
   return (
     <div className="space-y-3">
       <div className="flex justify-end">
-        <ExportButton
-          filename="ruxs-invoices"
-          title="Export this page"
-          getData={getExportData}
-        />
+        <AdminExportCsvLink resource="invoices" />
       </div>
 
       {/* Mobile view */}

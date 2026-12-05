@@ -173,12 +173,28 @@ describe("v2 admin schemas", () => {
     expect(parsed.code).toBe("DIWALI10");
     expect(parsed.startsAt).toBeNull();
     expect(storeCouponSchema.safeParse({ ...c, value: 10001 }).success).toBe(false);
-    expect(storeCouponSchema.safeParse({ ...c, kind: "flat", value: 50000 }).success).toBe(true);
+    expect(storeCouponSchema.safeParse({ ...c, kind: "flat", value: 50000, minOrderPaise: 50000 }).success).toBe(true);
     expect(storeCouponSchema.safeParse({ ...c, value: 10.5 }).success).toBe(false);
     expect(storeCouponSchema.safeParse({ ...c, code: "a b!" }).success).toBe(false);
     expect(storeCouponSchema.safeParse({ ...c, startsAt: "2026-12-01", endsAt: "2026-11-01" }).success).toBe(false);
     expect(storeCouponSchema.parse({ ...c, startsAt: "2026-11-01T00:00:00+05:30", endsAt: "" }).startsAt).toBeInstanceOf(Date);
     expect(storeCouponSchema.safeParse({ ...c, startsAt: "soon" }).success).toBe(false);
+  });
+
+  it("coupons: a live coupon can never make a whole bag free, whatever the form sent", () => {
+    const flat = { code: "FLAT500", kind: "flat", value: 50000 };
+    expect(storeCouponSchema.safeParse(flat).success).toBe(false);
+    expect(storeCouponSchema.safeParse({ ...flat, minOrderPaise: 49999 }).success).toBe(false);
+    expect(storeCouponSchema.safeParse({ ...flat, minOrderPaise: 50000 }).success).toBe(true);
+    const full = { code: "FREE100", kind: "percent", value: 10000 };
+    expect(storeCouponSchema.safeParse(full).success).toBe(false);
+    expect(storeCouponSchema.safeParse({ ...full, maxDiscountPaise: 20000 }).success).toBe(true);
+    const limits = { code: "ONCE", kind: "percent", value: 1000, usageLimit: 1 };
+    expect(storeCouponSchema.safeParse({ ...limits, perUserLimit: 2 }).success).toBe(false);
+    expect(storeCouponSchema.safeParse({ ...limits, perUserLimit: 1 }).success).toBe(true);
+    // Switching an old, unsafe coupon off must always work.
+    expect(storeCouponSchema.safeParse({ ...flat, isActive: false }).success).toBe(true);
+    expect(storeCouponSchema.safeParse({ ...full, isActive: false }).success).toBe(true);
   });
 
   it("reviews are 1 to 5 stars; returns need a reason", () => {

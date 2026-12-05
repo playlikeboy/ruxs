@@ -333,6 +333,36 @@ export async function getMyKidsBookings() {
     .orderBy(desc(kidsServiceBookings.startsAt));
 }
 
+/** One class booking for its guardian, with the provider's free-cancellation hours. Null when it is not theirs. */
+export async function getMyKidsBooking(id: string) {
+  const user = await requireUser();
+  if (!isUuid(id)) return null;
+  const [row] = await getDb()
+    .select({ booking: kidsServiceBookings, service: kidsServices, child: kidsChildren, vendor: { ...publicVendor, city: vendors.city, cancelCutoffHours: vendors.cancelCutoffHours } })
+    .from(kidsServiceBookings)
+    .innerJoin(kidsChildren, eq(kidsServiceBookings.childId, kidsChildren.id))
+    .leftJoin(kidsServices, eq(kidsServiceBookings.serviceId, kidsServices.id))
+    .innerJoin(vendors, eq(kidsServiceBookings.vendorId, vendors.id))
+    .where(and(eq(kidsServiceBookings.id, id), eq(kidsServiceBookings.guardianUserId, user.id)))
+    .limit(1);
+  return row ?? null;
+}
+
+/** One workshop seat for its guardian. Null when it is not theirs. */
+export async function getMyKidsEnrollment(id: string) {
+  const user = await requireUser();
+  if (!isUuid(id)) return null;
+  const [row] = await getDb()
+    .select({ enrollment: kidsWorkshopEnrollments, workshop: kidsWorkshops, child: kidsChildren, vendor: { ...publicVendor, city: vendors.city } })
+    .from(kidsWorkshopEnrollments)
+    .innerJoin(kidsChildren, eq(kidsWorkshopEnrollments.childId, kidsChildren.id))
+    .innerJoin(kidsWorkshops, eq(kidsWorkshopEnrollments.workshopId, kidsWorkshops.id))
+    .innerJoin(vendors, eq(kidsWorkshops.vendorId, vendors.id))
+    .where(and(eq(kidsWorkshopEnrollments.id, id), eq(kidsWorkshopEnrollments.guardianUserId, user.id)))
+    .limit(1);
+  return row ?? null;
+}
+
 /**
  * Workshop enrollments for authenticated parent/guardian.
  */

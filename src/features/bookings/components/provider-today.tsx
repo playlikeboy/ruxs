@@ -96,10 +96,10 @@ export async function ProviderToday({ slug }: { slug: string }) {
                 <p className="truncate font-semibold text-ink">{customerName}</p>
                 <p className="truncate text-xs text-muted">{serviceName ?? "Session"} · {MODE_LABEL[booking.mode] ?? booking.mode} · <span className="capitalize">{booking.status.replaceAll("_", "-")}</span></p>
                 {access.role !== "driver" && kind === "kids" && (
-                  <div className="mt-3 empty:hidden"><KidsBookingActions slug={slug} bookingId={booking.id} status={booking.status} started={booking.startsAt <= now} /></div>
+                  <div className="mt-3 empty:hidden"><KidsBookingActions slug={slug} bookingId={booking.id} status={booking.status} started={booking.startsAt <= now} paymentMode={booking.paymentMode} paymentStatus={booking.paymentStatus} /></div>
                 )}
                 {access.role !== "driver" && kind === "service" && booking.status === "confirmed" && (
-                  <div className="mt-3"><SessionActions slug={slug} bookingId={booking.id} started={booking.startsAt <= now} /></div>
+                  <div className="mt-3"><SessionActions slug={slug} bookingId={booking.id} started={booking.startsAt <= now} payAtSession={booking.paymentMode !== "online"} /></div>
                 )}
               </li>
             ))}

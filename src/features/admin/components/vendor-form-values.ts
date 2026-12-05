@@ -22,6 +22,12 @@ export interface VendorFormValues {
   businessType: "delivery" | "booking";
   categoryId: string;
   mapsUrl: string;
+  gstPercent: string;
+  pricesIncludeGst: boolean;
+  discountPercent: string;
+  bookingNoticeMinutes: string;
+  cancelCutoffHours: string;
+  coverUrl: string;
 }
 
 export interface OnboardCategory {
@@ -53,4 +59,10 @@ export const EMPTY_VENDOR: VendorFormValues = {
   businessType: "delivery",
   categoryId: "",
   mapsUrl: "",
+  gstPercent: "0",
+  pricesIncludeGst: true,
+  discountPercent: "0",
+  bookingNoticeMinutes: "120",
+  cancelCutoffHours: "3",
+  coverUrl: "",
 };

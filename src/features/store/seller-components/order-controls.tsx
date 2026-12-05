@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Ban, CheckCircle2, IndianRupee, PackageCheck, Truck, Undo2 } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { Field, Input, Textarea, Toggle } from "@/components/ui/field";
 import { formatINR } from "@/core/money";
 import { AdminDialog } from "@/features/admin/components/admin-dialog";
 import { refundStoreOrder, updateStoreOrderDetails, updateStoreOrderStatus } from "../actions";
+import { addStoreOrderNote, markStoreOrderReturned } from "../seller-order-actions";
 import { DialogButtons } from "./seller-ui";
 import type { StoreOrderStatus, StorePaymentMode, StorePaymentStatus } from "../types";
 
@@ -27,6 +28,9 @@ export function StoreOrderActions({
   canRefund,
   courier: initialCourier,
   trackingNumber: initialTracking,
+  partnerName = null,
+  hasOpenReturn = false,
+  delivered = false,
 }: {
   orderId: string;
   orderNumber: string;
@@ -37,8 +41,15 @@ export function StoreOrderActions({
   canRefund: boolean;
   courier: string | null;
   trackingNumber: string | null;
+  /** The partner holding this order, if its order sheet reached them. */
+  partnerName?: string | null;
+  /** A return request is waiting: the order is closed through it, not from here. */
+  hasOpenReturn?: boolean;
+  /** The parcel reached the household (so a return means cash or a payment to give back). */
+  delivered?: boolean;
 }) {
   const router = useRouter();
+  const [restock, setRestock] = useState(true);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [courier, setCourier] = useState(initialCourier ?? "");
   const [tracking, setTracking] = useState(initialTracking ?? "");
@@ -53,23 +64,47 @@ export function StoreOrderActions({
     setError(null);
   };
 
-  function move(to: "packed" | "out_for_delivery" | "delivered" | "cancelled" | "returned") {
+  function markReturned() {
     setError(null);
     start(async () => {
-      const res = await updateStoreOrderStatus({
-        orderId,
-        to,
-        courier: to === "out_for_delivery" ? courier : undefined,
-        trackingNumber: to === "out_for_delivery" ? tracking : undefined,
-        cancelReason: to === "cancelled" ? reason : undefined,
-      });
+      let res: Awaited<ReturnType<typeof markStoreOrderReturned>>;
+      try {
+        res = await markStoreOrderReturned({ orderId, restock });
+      } catch {
+        res = { ok: false, error: "Could not reach the server. Check your connection and try again." };
+      }
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      toast.success(`Marked returned. ${res.restocked ? "Stock put back." : "Stock not changed."}${res.paymentStatus === "refund_due" ? " Refund is due." : ""}`);
+      setDialog(null);
+      router.refresh();
+    });
+  }
+
+  function move(to: "packed" | "out_for_delivery" | "delivered" | "cancelled") {
+    setError(null);
+    start(async () => {
+      let res: Awaited<ReturnType<typeof updateStoreOrderStatus>>;
+      try {
+        res = await updateStoreOrderStatus({
+          orderId,
+          to,
+          courier: to === "out_for_delivery" ? courier : undefined,
+          trackingNumber: to === "out_for_delivery" ? tracking : undefined,
+          cancelReason: to === "cancelled" ? reason : undefined,
+        });
+      } catch {
+        res = { ok: false, error: "Could not reach the server. Check your connection and try again." };
+      }
       if (!res.ok) {
         if (dialog) setError(res.error);
         else toast.error(res.error);
         return;
       }
       toast.success(
-        to === "packed" ? "Marked packed" : to === "out_for_delivery" ? "Out for delivery. Household emailed." : to === "delivered" ? "Marked delivered" : to === "cancelled" ? "Order cancelled. Stock put back." : "Marked returned"
+        to === "packed" ? "Marked packed" : to === "out_for_delivery" ? "Out for delivery. Household emailed." : to === "delivered" ? "Marked delivered" : "Order cancelled. Stock put back."
       );
       setDialog(null);
       setReason("");
@@ -80,7 +115,12 @@ export function StoreOrderActions({
   function refund() {
     setError(null);
     start(async () => {
-      const res = await refundStoreOrder({ orderId, note: note || undefined });
+      let res: Awaited<ReturnType<typeof refundStoreOrder>>;
+      try {
+        res = await refundStoreOrder({ orderId, note: note || undefined });
+      } catch {
+        res = { ok: false, error: "Could not reach the server. The refund may or may not have gone through: reload this page before trying again." };
+      }
       if (!res.ok) {
         setError(res.error);
         return;
@@ -94,7 +134,7 @@ export function StoreOrderActions({
 
   const forward = nextStatuses.filter((s) => s === "packed" || s === "out_for_delivery" || s === "delivered");
   const canCancel = nextStatuses.includes("cancelled");
-  const canReturn = nextStatuses.includes("returned");
+  const canReturn = nextStatuses.includes("returned") && !hasOpenReturn;
   const total = formatINR(totalPaise);
 
   if (forward.length === 0 && !canCancel && !canReturn && !canRefund) {
@@ -182,7 +222,7 @@ export function StoreOrderActions({
         title={`Cancel ${orderNumber}?`}
         description={
           paymentStatus === "paid"
-            ? "Stock goes back on the shelf and the order is marked Refund due. Refund it afterwards."
+            ? "Stock goes back on the shelf, the household gets an email and the order is marked Refund due. Refund it afterwards."
             : "Stock goes back on the shelf and the household gets an email."
         }
       >
@@ -193,6 +233,11 @@ export function StoreOrderActions({
             move("cancelled");
           }}
         >
+          {partnerName && (
+            <p className="rounded-[10px] bg-butter px-3 py-2 text-sm text-warn">
+              This order is with {partnerName}. They get an email telling them not to ship it. If it may already be packed, call them too.
+            </p>
+          )}
           <Field label="Reason" htmlFor="oc-reason" hint="The household sees this.">
             <Textarea id="oc-reason" required maxLength={200} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Item damaged in our store" />
           </Field>
@@ -208,13 +253,28 @@ export function StoreOrderActions({
         icon={<Undo2 className="h-5 w-5" />}
         title={`Mark ${orderNumber} returned?`}
         description={
-          paymentStatus === "paid"
-            ? "Use this only when no return request exists. The order is marked Refund due. Stock is not added back: adjust it on the product if the items can be resold."
-            : "Use this only when no return request exists. Stock is not added back: adjust it on the product if the items can be resold."
+          delivered
+            ? "For a return agreed outside the app. The household is not emailed."
+            : "For a parcel that came back without being delivered. The household is not emailed."
         }
       >
-        {error && <p role="alert" className={errorBox}>{error}</p>}
-        <DialogButtons pending={pending} onCancel={close} onConfirm={() => move("returned")} confirm="Mark returned" busyText="Saving…" danger />
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            markReturned();
+          }}
+        >
+          <Toggle id="ort-restock" label="Put the items back in stock" checked={restock} onChange={setRestock} />
+          <p className="text-xs text-muted">Switch this off for damaged or opened items that can&apos;t be sold again.</p>
+          <p className="text-sm text-ink">
+            {paymentStatus === "paid"
+              ? `The order becomes Refund due: ${total} to give back${paymentMode === "online" ? " through Razorpay" : " by hand"}. Refund it as the next step.`
+              : "Nothing was paid, so there is nothing to refund."}
+          </p>
+          {error && <p role="alert" className={errorBox}>{error}</p>}
+          <DialogButtons pending={pending} onCancel={close} confirm="Mark returned" busyText="Saving…" danger />
+        </form>
       </AdminDialog>
 
       <AdminDialog
@@ -273,7 +333,12 @@ export function StoreOrderDetailsForm({
         e.preventDefault();
         setError(null);
         start(async () => {
-          const res = await updateStoreOrderDetails({ orderId, courier: c, trackingNumber: t, adminNote: n });
+          let res: Awaited<ReturnType<typeof updateStoreOrderDetails>>;
+          try {
+            res = await updateStoreOrderDetails({ orderId, courier: c, trackingNumber: t, adminNote: n });
+          } catch {
+            res = { ok: false, error: "Could not reach the server. Check your connection and try again." };
+          }
           if (!res.ok) {
             setError(res.error);
             return;
@@ -291,12 +356,53 @@ export function StoreOrderDetailsForm({
           <Input id="sd-track" maxLength={80} value={t} onChange={(e) => setT(e.target.value)} />
         </Field>
       </div>
-      <Field label="Internal note" htmlFor="sd-note" hint="Only the team sees this.">
+      <Field label="Pinned note" htmlFor="sd-note" hint="One standing note for this order, shown to the team only. Saving replaces it.">
         <Textarea id="sd-note" maxLength={1000} rows={3} value={n} onChange={(e) => setN(e.target.value)} />
       </Field>
       {error && <p role="alert" className={errorBox}>{error}</p>}
       <button type="submit" disabled={pending} aria-busy={pending} className={buttonClass("secondary", "md")}>
         {pending ? "Saving…" : "Save details"}
+      </button>
+    </form>
+  );
+}
+
+/** Adds a dated, signed note to the order's history. Notes can't be edited or removed afterwards. */
+export function OrderNoteForm({ orderId }: { orderId: string }) {
+  const router = useRouter();
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        start(async () => {
+          let res: Awaited<ReturnType<typeof addStoreOrderNote>>;
+          try {
+            res = await addStoreOrderNote({ orderId, note });
+          } catch {
+            res = { ok: false, error: "Could not reach the server. Check your connection and try again." };
+          }
+          if (!res.ok) {
+            setError(res.error);
+            return;
+          }
+          toast.success("Note added");
+          setNote("");
+          router.refresh();
+        });
+      }}
+    >
+      <Field label="Add an internal note" htmlFor="on-note" hint="Saved with your name and the time. Only the team sees it. It can't be changed later.">
+        <Textarea id="on-note" required minLength={2} maxLength={500} rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Called the household, they want delivery after 5 pm." />
+      </Field>
+      {error && <p role="alert" className={errorBox}>{error}</p>}
+      <button type="submit" disabled={pending || note.trim().length < 2} aria-busy={pending} className={buttonClass("secondary", "md")}>
+        {pending ? "Adding…" : "Add note"}
       </button>
     </form>
   );

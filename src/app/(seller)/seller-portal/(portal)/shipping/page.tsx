@@ -18,7 +18,7 @@ export default async function SellerShippingPage() {
         title="Shipping zones"
         description="Set the delivery fee, delivery time and COD for a group of PIN codes or states. The longest matching PIN prefix wins, then a state. Zone names stay inside the team."
       />
-      <ZoneManager zones={zones} />
+      <ZoneManager zones={zones} defaults={defaults} />
       <Panel id="defaults-h" title="Everywhere else" note="PIN codes that no zone covers." action={<Link href="/seller-portal/settings" className={panelLink}>Change in Settings</Link>}>
         <dl className="grid grid-cols-2 divide-line sm:grid-cols-3 sm:divide-x">
           <div className="px-4 py-3">

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useHexclaveApp } from "@hexclave/next";
 
 const input =
-  "h-12 w-full rounded-[12px] border border-white/10 bg-white/[0.04] px-4 text-[15px] text-white placeholder:text-white/50 focus:border-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30";
+  "h-12 w-full rounded-[12px] border border-white/10 bg-white/[0.04] px-4 text-base text-white placeholder:text-white/50 focus:border-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30";
 
 export function AdminSignInForm() {
   const app = useHexclaveApp();

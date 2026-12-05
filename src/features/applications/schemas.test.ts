@@ -16,3 +16,30 @@ describe("applicationSchema", () => {
     expect(applicationSchema.safeParse({ ...base, email: "" }).success).toBe(true);
   });
 });
+
+describe("applicationUpdateSchema", () => {
+  const id = "3f2c1b9e-8f0a-4c3b-9a55-0d6f2f1f7a10";
+  it("needs a reason to reject", async () => {
+    const { applicationUpdateSchema } = await import("./schemas");
+    expect(applicationUpdateSchema.safeParse({ id, status: "rejected" }).success).toBe(false);
+    expect(applicationUpdateSchema.safeParse({ id, status: "rejected", reason: "Outside Ranchi" }).success).toBe(true);
+    expect(applicationUpdateSchema.safeParse({ id, status: "contacted" }).success).toBe(true);
+    expect(applicationUpdateSchema.safeParse({ id, adminNotes: "Called twice" }).success).toBe(true);
+  });
+  it("refuses an empty update and the approved status", async () => {
+    const { applicationUpdateSchema } = await import("./schemas");
+    expect(applicationUpdateSchema.safeParse({ id }).success).toBe(false);
+    expect(applicationUpdateSchema.safeParse({ id, status: "approved" }).success).toBe(false);
+  });
+});
+
+describe("canMoveApplication", () => {
+  it("lets rejected and called applications be reopened, never approved ones", async () => {
+    const { canMoveApplication } = await import("./schemas");
+    expect(canMoveApplication("rejected", "new")).toBe(true);
+    expect(canMoveApplication("contacted", "new")).toBe(true);
+    expect(canMoveApplication("new", "rejected")).toBe(true);
+    expect(canMoveApplication("approved", "new")).toBe(false);
+    expect(canMoveApplication("approved", "rejected")).toBe(false);
+  });
+});

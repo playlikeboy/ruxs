@@ -128,12 +128,14 @@ export async function refundStoreReturn(
   const [order] = await db.select({ paymentStatus: storeOrders.paymentStatus, totalPaise: storeOrders.totalPaise }).from(storeOrders).where(eq(storeOrders.id, ret.orderId)).limit(1);
   let refundId: string | null = null;
   let amountPaise = 0;
+  let refundedNow = false;
   // Already refunded from the order page, or nothing was ever paid: just close the return.
   if (order && (order.paymentStatus === "paid" || order.paymentStatus === "refund_due") && order.totalPaise > 0) {
     const r = await refundStoreOrderCore(db, { orderId: ret.orderId, actorId: input.actorId, note: input.note });
     if (!r.ok) return r;
     refundId = r.refundId;
     amountPaise = r.amountPaise;
+    refundedNow = true;
   }
   const now = new Date();
   const [closed] = await db
@@ -149,7 +151,8 @@ export async function refundStoreReturn(
     entityId: ret.id,
     data: { orderId: ret.orderId, refundId, amountPaise, note: input.note ?? null },
   });
-  queueStoreEmail(ret.orderId, "refunded");
+  // Closing a return whose money was settled earlier must not send a second refund email.
+  if (refundedNow) queueStoreEmail(ret.orderId, "refunded");
   return { ok: true, returnId: ret.id, orderId: ret.orderId, refundId, amountPaise };
 }
 

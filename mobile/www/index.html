@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FFFDF8" />
+    <title>RUXs</title>
+    <style>
+      :root { color-scheme: light; }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 12px; padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+        background: #FFFDF8; color: #20241F; text-align: center;
+        font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+      img { width: 72px; height: 72px; margin-bottom: 4px; border-radius: 18px; }
+      h1 { margin: 0; font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+      p { margin: 0; max-width: 20rem; font-size: 14px; color: #716C62; }
+      button {
+        margin-top: 12px; min-height: 48px; min-width: 160px; padding: 0 24px;
+        border: 0; border-radius: 12px; background: #BD4B2A; color: #fff;
+        font: inherit; font-weight: 600; cursor: pointer; transition: background 150ms ease-out;
+      }
+      button:active { background: #9F3D20; }
+      button:focus-visible { outline: 3px solid #07583F; outline-offset: 2px; }
+      button[disabled] { opacity: 0.6; }
+      #status { min-height: 21px; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <!-- public/brand/ruxs-mark-128.webp, inlined so this page needs no network. -->
+    <img alt="" width="72" height="72" src="data:image/webp;base64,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" />
+    <h1>Can&rsquo;t reach RUXs</h1>
+    <p>Check your internet connection and try again.</p>
+    <button id="retry" type="button">Try again</button>
+    <p id="status" role="status" aria-live="polite"></p>
+    <script>
+      (function () {
+        // The native shell replaces this placeholder with the page that failed to load.
+        var target = "__RUXS_RETRY_URL__";
+        if (target.indexOf("https://ruxs.in/") !== 0) target = "https://ruxs.in/app";
+        var button = document.getElementById("retry");
+        var status = document.getElementById("status");
+        function retry() {
+          button.disabled = true;
+          status.textContent = "Trying again\u2026";
+          window.location.replace(target);
+          setTimeout(function () { button.disabled = false; status.textContent = ""; }, 8000);
+        }
+        button.addEventListener("click", retry);
+        // Android WebView does not fire "online", so look for the site every few seconds
+        // and go back as soon as it answers.
+        var checking = false;
+        setInterval(function () {
+          if (checking || button.disabled) return;
+          checking = true;
+          fetch("https://ruxs.in/api/health", { mode: "no-cors", cache: "no-store" })
+            .then(retry, function () {})
+            .then(function () { checking = false; });
+        }, 4000);
+      })();
+    </script>
+  </body>
+</html>

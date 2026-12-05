@@ -316,9 +316,9 @@ export async function requestStoreReturn(input: unknown): Promise<StoreActionRes
 
 /** Creates (no id) or updates a product. Stock is only set on create; later use adjustStock. */
 export async function saveStoreProduct(input: unknown): Promise<StoreActionResult<{ id: string; slug: string }>> {
+  const { user } = await requireAdmin();
   const parsed = storeProductSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const db = getDb();
   const { id, slug: rawSlug, initialStock, ...data } = parsed.data;
   const slug = rawSlug || storeSlug(data.name);
@@ -365,7 +365,14 @@ export async function saveStoreProduct(input: unknown): Promise<StoreActionResul
       return { ok: true, id: created, slug };
     }
   } catch (err) {
-    if (isUniqueViolation(err)) return fail("Another product already uses this slug or SKU");
+    if (isUniqueViolation(err)) {
+      // Say which one clashed, so the form can point at the right field.
+      const e = err as { constraint?: string; constraint_name?: string; cause?: { constraint?: string; constraint_name?: string } } | null;
+      const constraint = e?.constraint ?? e?.constraint_name ?? e?.cause?.constraint ?? e?.cause?.constraint_name ?? "";
+      if (constraint.includes("sku")) return fail(`Another product already uses the SKU ${data.sku}`);
+      if (constraint.includes("slug")) return fail(`Another product already uses the web address "${slug}". Type a different one.`);
+      return fail("Another product already uses this web address or SKU");
+    }
     console.error("[store] save product failed", err instanceof Error ? err.message : err);
     return fail("Could not save the product. Please try again.");
   }
@@ -377,9 +384,9 @@ export async function saveStoreProduct(input: unknown): Promise<StoreActionResul
 
 /** Hides a product everywhere. Orders keep referring to it. */
 export async function archiveStoreProduct(input: unknown): Promise<StoreActionResult> {
+  const { user } = await requireAdmin();
   const parsed = storeProductIdSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid product");
-  const { user } = await requireAdmin();
   const db = getDb();
   const [row] = await db
     .update(storeProducts)
@@ -395,9 +402,9 @@ export async function archiveStoreProduct(input: unknown): Promise<StoreActionRe
 
 /** Brings an archived product back (inactive, so it can be checked before going live). */
 export async function restoreStoreProduct(input: unknown): Promise<StoreActionResult> {
+  const { user } = await requireAdmin();
   const parsed = storeProductIdSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid product");
-  const { user } = await requireAdmin();
   const db = getDb();
   const [row] = await db
     .update(storeProducts)
@@ -413,9 +420,9 @@ export async function restoreStoreProduct(input: unknown): Promise<StoreActionRe
 
 /** Restock (+) or correct (±) a product's stock; logged as a stock movement. */
 export async function adjustStock(input: unknown): Promise<StoreActionResult<{ stock: number }>> {
+  const { user } = await requireAdmin();
   const parsed = adjustStockSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const db = getDb();
   const r = await adjustStoreStock(db, { ...parsed.data, actor: user.id });
   if (!r.ok) return r;
@@ -433,9 +440,9 @@ export async function adjustStock(input: unknown): Promise<StoreActionResult<{ s
 
 /** Creates or updates a category by its slug id. */
 export async function saveStoreCategory(input: unknown): Promise<StoreActionResult<{ id: string }>> {
+  const { user } = await requireAdmin();
   const parsed = storeCategorySchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const db = getDb();
   const { icon, ...rest } = parsed.data;
   const values = { ...rest, emojiIcon: icon, updatedAt: new Date() };
@@ -453,9 +460,9 @@ export async function saveStoreCategory(input: unknown): Promise<StoreActionResu
 
 /** packed → out_for_delivery → delivered, cancel before dispatch (restocks), returned. */
 export async function updateStoreOrderStatus(input: unknown): Promise<StoreActionResult<{ status: StoreOrderStatus }>> {
+  const { user } = await requireAdmin();
   const parsed = updateStoreOrderStatusSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const d = parsed.data;
   const db = getDb();
   const r = await transitionStoreOrder(db, {
@@ -482,9 +489,9 @@ export async function updateStoreOrderStatus(input: unknown): Promise<StoreActio
 
 /** Courier, tracking number and internal note, without changing status. */
 export async function updateStoreOrderDetails(input: unknown): Promise<StoreActionResult> {
+  const { user } = await requireAdmin();
   const parsed = updateStoreOrderDetailsSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const db = getDb();
   const d = parsed.data;
   const [row] = await db
@@ -503,9 +510,9 @@ export async function updateStoreOrderDetails(input: unknown): Promise<StoreActi
  * of the captured payment). COD: records that the cash was returned by hand.
  */
 export async function refundStoreOrder(input: unknown): Promise<StoreActionResult<{ refundId: string | null }>> {
+  const { user } = await requireAdmin();
   const parsed = refundStoreOrderSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid order");
-  const { user } = await requireAdmin();
   const db = getDb();
   const r = await refundStoreOrderCore(db, { orderId: parsed.data.orderId, actorId: user.id, note: parsed.data.note });
   if (!r.ok) return r;
@@ -524,9 +531,9 @@ export async function refundStoreOrder(input: unknown): Promise<StoreActionResul
 // ─── Admin: settings ─────────────────────────────────────────────────
 
 export async function saveStoreSettings(input: unknown): Promise<StoreActionResult> {
+  const { user } = await requireAdmin();
   const parsed = storeSettingsSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const db = getDb();
   const d = parsed.data;
   // Fields an older form does not send (estimate, return window, auto-forward) stay as saved.

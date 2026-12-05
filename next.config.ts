@@ -36,6 +36,15 @@ const nextConfig: NextConfig = {
   // Image uploads go through a Server Action: 5 MB cap (core/media) plus multipart overhead.
   experimental: { serverActions: { bodySizeLimit: "6mb" }, agentUpgrade: "security" },
   typedRoutes: false,
+  webpack(config) {
+    // @hexclave/next's barrel pulls in its account-settings payments panel, which imports
+    // "@stripe/stripe-js". That entry injects js.stripe.com/basil/stripe.js as a side effect
+    // the moment it is evaluated, on every page with the auth SDK; our CSP blocks it, so each
+    // page logged a CSP console error plus "Failed to load Stripe.js". The /pure entry has
+    // the same API but only loads Stripe when loadStripe() is called, which we never do.
+    config.resolve.alias = { ...config.resolve.alias, "@stripe/stripe-js$": "@stripe/stripe-js/pure" };
+    return config;
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

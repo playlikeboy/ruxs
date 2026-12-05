@@ -2,12 +2,13 @@
 
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
-import { and, eq, gt, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, platformAdmins, vendorApplications } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth/session";
 import { renderEmailHtml, sendEmail } from "@/features/notifications/service";
-import { applicationSchema, applicationUpdateSchema } from "./schemas";
+import { applicationSchema, applicationUpdateSchema, canMoveApplication } from "./schemas";
+import { writeVendorAudit } from "@/features/admin/vendor-audit";
 import { APP_URL } from "@/lib/app-url";
 
 
@@ -66,20 +67,39 @@ async function emailAdmins(business: string, category: string, area: string, cit
   );
 }
 
-/** Admin: track the call (contacted / rejected) and keep notes. */
+/**
+ * Admin: track the call (called / rejected / reopened) and keep notes.
+ * Rejecting needs a reason, which is appended to the notes. Every status move is
+ * written to the audit log. "approved" is never set here: creating the store does that.
+ */
 export async function adminUpdateApplication(input: unknown) {
+  const { user } = await requireAdmin();
   const parsed = applicationUpdateSchema.safeParse(input);
-  if (!parsed.success) return fail("Invalid update");
-  await requireAdmin();
-  const { id, ...set } = parsed.data;
-  // An approved application is tied to a live store: notes stay editable, its status does not move back.
-  const guard = set.status ? or(ne(vendorApplications.status, "approved"), isNull(vendorApplications.vendorId)) : undefined;
-  const [updated] = await getDb()
-    .update(vendorApplications)
-    .set({ ...set, updatedAt: new Date() })
-    .where(and(eq(vendorApplications.id, id), guard))
-    .returning({ id: vendorApplications.id });
-  if (!updated) return fail(set.status ? "This application is already approved, or no longer exists." : "Application not found");
-  revalidatePath("/admin/applications");
-  return { ok: true as const };
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Invalid update");
+  const db = getDb();
+  const { id, status, adminNotes, reason } = parsed.data;
+
+  const result = await db.transaction(async (tx) => {
+    const [app] = await tx.select().from(vendorApplications).where(eq(vendorApplications.id, id)).limit(1).for("update");
+    if (!app) return fail("Application not found");
+    // An approved application is tied to a live store: notes stay editable, its status does not move back.
+    if (status && status !== app.status && !canMoveApplication(app.status, status)) {
+      return fail(app.status === "approved" ? "This application is already approved and has a store." : "That status change is not allowed.");
+    }
+    let notes = adminNotes ?? app.adminNotes ?? "";
+    if (status === "rejected" && status !== app.status && reason) {
+      const stamp = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+      notes = `${notes ? notes + "\n" : ""}Rejected ${stamp}: ${reason}`.slice(0, 1000);
+    }
+    await tx
+      .update(vendorApplications)
+      .set({ ...(status ? { status } : {}), adminNotes: notes || null, updatedAt: new Date() })
+      .where(eq(vendorApplications.id, id));
+    if (status && status !== app.status) {
+      await writeVendorAudit(tx, { actorUserId: user.id, action: "application.status", entity: "application", entityId: id, data: { from: app.status, to: status, reason: reason ?? null, business: app.businessName } });
+    }
+    return { ok: true as const, status: status ?? app.status, adminNotes: notes };
+  });
+  if (result.ok) revalidatePath("/admin", "layout");
+  return result;
 }

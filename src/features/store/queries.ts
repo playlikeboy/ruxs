@@ -732,9 +732,30 @@ function productFilterWhere(filter: AdminStoreProductFilter): SQL | undefined {
 
 const PRODUCT_FILTERS: AdminStoreProductFilter[] = ["all", "active", "inactive", "archived", "low", "out"];
 
+export const ADMIN_PRODUCT_SORTS = ["updated", "name", "price_asc", "price_desc", "stock_asc", "stock_desc"] as const;
+export type AdminProductSort = (typeof ADMIN_PRODUCT_SORTS)[number];
+
+function adminProductOrder(sort: AdminProductSort): SQL[] {
+  switch (sort) {
+    case "name":
+      return [asc(sql`lower(${storeProducts.name})`), asc(storeProducts.id)];
+    case "price_asc":
+      return [asc(storeProducts.pricePaise), asc(storeProducts.id)];
+    case "price_desc":
+      return [desc(storeProducts.pricePaise), asc(storeProducts.id)];
+    case "stock_asc":
+      return [asc(storeProducts.stock), asc(storeProducts.id)];
+    case "stock_desc":
+      return [desc(storeProducts.stock), asc(storeProducts.id)];
+    default:
+      // The id tie-break keeps pages stable when rows share a timestamp (an import, a bulk action).
+      return [desc(storeProducts.updatedAt), asc(storeProducts.id)];
+  }
+}
+
 /** /admin/store/products. `all` = not archived. Search matches name, SKU and brand. */
 export async function getAdminStoreProducts(
-  opts: { q?: string; category?: string | null; filter?: AdminStoreProductFilter; page?: number } = {}
+  opts: { q?: string; category?: string | null; filter?: AdminStoreProductFilter; page?: number; sort?: AdminProductSort; pageSize?: number } = {}
 ): Promise<AdminStoreProductList> {
   await requireAdmin();
   const db = getDb();
@@ -753,12 +774,12 @@ export async function getAdminStoreProducts(
     db.select({ id: storeCategories.id, name: storeCategories.name }).from(storeCategories).orderBy(asc(storeCategories.sort)),
   ]);
   const total = totalRow?.n ?? 0;
-  const pg = calculatePagination(total, { page: opts.page, defaultPageSize: 25, maxPageSize: 100 });
+  const pg = calculatePagination(total, { page: opts.page, pageSize: opts.pageSize, defaultPageSize: 25, maxPageSize: 100 });
   const rows = await db
     .select()
     .from(storeProducts)
     .where(where)
-    .orderBy(desc(storeProducts.updatedAt))
+    .orderBy(...adminProductOrder(opts.sort ?? "updated"))
     .limit(pg.pageSize)
     .offset(pg.offset);
   const names = new Map(cats.map((c) => [c.id, c.name]));

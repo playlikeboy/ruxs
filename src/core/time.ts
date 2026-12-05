@@ -62,9 +62,16 @@ export function addDaysIST(serviceDate: string, days: number): string {
  * A short human label for a service date relative to today: "Today", "Tomorrow" or "Fri, 17 Oct".
  */
 export function dayLabelIST(serviceDate: string, today = todayIST()): string {
+  // A malformed `today` must never throw (addDaysIST would): fall back to the plain date.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return dateLabelIST(serviceDate);
   if (serviceDate === today) return "Today";
   if (serviceDate === addDaysIST(today, 1)) return "Tomorrow";
   if (serviceDate === addDaysIST(today, -1)) return "Yesterday";
+  return dateLabelIST(serviceDate);
+}
+
+/** The plain date of an IST service date, never relative: "Fri, 17 Oct". */
+export function dateLabelIST(serviceDate: string): string {
   return new Intl.DateTimeFormat("en-IN", { timeZone: IST_TIMEZONE, weekday: "short", day: "numeric", month: "short" }).format(
     istDateTime(serviceDate, "12:00")
   );

@@ -197,7 +197,19 @@ function Thumb({ src }: { src: string | null }) {
  * The products in one rail, in the order households see them. Every move, add
  * and remove saves straight away, so there is no unsaved state to lose.
  */
-export function CollectionProducts({ collection, candidates }: { collection: AdminStoreCollectionDetail; candidates: AdminStoreProductRow[] }) {
+export function CollectionProducts({
+  collection,
+  candidates,
+  q = "",
+  matches,
+}: {
+  collection: AdminStoreCollectionDetail;
+  candidates: AdminStoreProductRow[];
+  /** The search the candidates came from. */
+  q?: string;
+  /** How many live products match the search in all (the list shows the first page). */
+  matches?: number;
+}) {
   const { pending, run } = useStoreAction();
   const ids = collection.products.map((p) => p.id);
   const full = ids.length >= MAX_PRODUCTS;
@@ -235,21 +247,22 @@ export function CollectionProducts({ collection, candidates }: { collection: Adm
           In this collection <span className="tabular-nums text-muted">({ids.length} of {MAX_PRODUCTS})</span>
         </h2>
         {collection.products.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-muted">No products yet. Search on the right and add the first one.</p>
+          <p className="px-4 py-6 text-sm text-muted">No products yet, so households don&apos;t see this collection. Add the first one from the list of live products.</p>
         ) : (
           <ol className="divide-y divide-line" aria-busy={pending}>
             {collection.products.map((p, i) => (
-              <li key={p.id} className="flex items-center gap-3 p-3">
+              <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
                 <span className="w-5 shrink-0 text-right text-xs tabular-nums text-muted">{i + 1}</span>
                 <Thumb src={p.image} />
-                <span className="min-w-0 flex-1">
+                {/* basis-40 keeps the name readable on a phone: the three buttons drop to their own line. */}
+                <span className="min-w-0 flex-1 basis-40">
                   <span className="block truncate text-sm font-medium text-ink">{p.name}</span>
                   <span className="mt-0.5 flex flex-wrap gap-1">
                     <ProductStateBadge isActive={p.isActive} archivedAt={p.archivedAt} />
                     <StockBadge kind={p.stockKind} stock={p.stock} />
                   </span>
                 </span>
-                <span className="flex shrink-0 gap-1">
+                <span className="ml-auto flex shrink-0 gap-1">
                   <button type="button" disabled={pending || i === 0} onClick={() => move(i, -1)} className={iconButton} aria-label={`Move ${p.name} earlier`}>
                     <ArrowUp className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -278,15 +291,26 @@ export function CollectionProducts({ collection, candidates }: { collection: Adm
           <label htmlFor="cp-q" className="sr-only">
             Search products
           </label>
-          <Input id="cp-q" name="q" type="search" placeholder="Name, SKU or brand" />
+          <Input id="cp-q" name="q" type="search" defaultValue={q} placeholder="Name, SKU or brand" />
           <button type="submit" className={buttonClass("secondary", "md")}>
             Search
           </button>
+          {q && (
+            <Link href={`/seller-portal/collections/${collection.id}`} className={buttonClass("ghost", "md")}>
+              Clear
+            </Link>
+          )}
         </form>
+        <p className="border-b border-line px-4 py-2 text-xs text-muted">
+          Live products only{q ? `, matching "${q}"` : ""}.
+          {matches != null && matches > candidates.length ? ` Showing the first ${candidates.length} of ${matches}: search to narrow it down.` : ""}
+        </p>
         {full ? (
           <p className="px-4 py-6 text-sm text-muted">This collection is full. Remove a product to add another.</p>
         ) : addable.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-muted">No other products match. Try another search.</p>
+          <p className="px-4 py-6 text-sm text-muted">
+            {candidates.length > 0 ? "Every matching product is already in this collection." : q ? "No live product matches. Try another search." : "There are no live products to add yet."}
+          </p>
         ) : (
           <ul className="divide-y divide-line">
             {addable.map((p) => (

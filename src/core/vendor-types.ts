@@ -75,8 +75,8 @@ export interface VendorTypeInfo {
 
 const COMMON = ["today", "customers", "reviews", "disputes", "earnings", "settings", "more"] as const;
 const DAILY_DELIVERY = [...COMMON, "orders", "run", "subscriptions", "products", "inventory", "bills", "analytics"] as const;
-const BOOKING = [...COMMON, "bookings", "availability", "services"] as const;
-const KIDS_BOOKING = [...COMMON, "kids", "bookings", "availability"] as const;
+const BOOKING = [...COMMON, "bookings", "availability", "services", "analytics"] as const;
+const KIDS_BOOKING = [...COMMON, "kids", "bookings", "availability", "analytics"] as const;
 
 export const VENDOR_TYPE_INFO: Record<VendorType, VendorTypeInfo> = {
   tiffin: {

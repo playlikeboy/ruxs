@@ -21,7 +21,7 @@ export default async function SellerCollectionPage({
   await requireSeller();
   const { id } = await params;
   const q = parseSearch((await searchParams).q);
-  const [collection, found] = await Promise.all([getAdminStoreCollection(id), getAdminStoreProducts({ q, filter: "active" })]);
+  const [collection, found] = await Promise.all([getAdminStoreCollection(id), getAdminStoreProducts({ q, filter: "active", sort: "name", pageSize: 50 })]);
   if (!collection) notFound();
 
   return (
@@ -40,7 +40,7 @@ export default async function SellerCollectionPage({
           ) : undefined
         }
       />
-      <CollectionProducts collection={collection} candidates={found.rows} />
+      <CollectionProducts collection={collection} candidates={found.rows} q={q} matches={found.total} />
     </div>
   );
 }

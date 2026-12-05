@@ -1,5 +1,23 @@
-import { istDateTime } from "./store-labels";
+import Link from "next/link";
 import type { AdminAuditEntry } from "../types";
+
+const WHEN: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" };
+const istYear = (d: Date) => d.toLocaleDateString("en-IN", { year: "numeric", timeZone: "Asia/Kolkata" });
+
+/** India time. The year is added once an entry is from an earlier year, so an old entry is never mistaken for a new one. */
+function auditWhen(at: Date | string): string {
+  const d = new Date(at);
+  const text = d.toLocaleString("en-IN", WHEN);
+  return istYear(d) === istYear(new Date()) ? text : `${text}, ${istYear(d)}`;
+}
+
+/** Where to open the record an entry is about, when it has a page of its own. */
+function auditHref(entity: string, entityId: string | null): string | null {
+  if (entity === "order" && entityId) return `/seller-portal/orders/${entityId}`;
+  if (entity === "product" && entityId) return `/seller-portal/products/${entityId}`;
+  if (entity === "collection" && entityId) return `/seller-portal/collections/${entityId}`;
+  return null;
+}
 
 const TITLES: Record<string, string> = {
   "category.save": "Category saved",
@@ -27,6 +45,9 @@ const TITLES: Record<string, string> = {
   "product.archive": "Product archived",
   "product.restore": "Product restored",
   "product.import": "Products imported",
+  "product.bulk_live": "Products made live in bulk",
+  "product.bulk_hide": "Products hidden in bulk",
+  "product.bulk_archive": "Products archived in bulk",
   "return.approved": "Return approved",
   "return.rejected": "Return declined",
   "return.received": "Return received",
@@ -70,11 +91,22 @@ export function AuditList({ rows, empty, compact = false }: { rows: AdminAuditEn
           <li key={a.id} className="px-4 py-2.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               <p className="text-sm font-medium text-ink">{auditTitle(a.action)}</p>
-              <p className="text-xs tabular-nums text-muted">{istDateTime(a.createdAt)}</p>
+              <p className="text-xs tabular-nums text-muted">{auditWhen(a.createdAt)}</p>
             </div>
             <p className="break-all text-xs text-muted">
-              By {a.actorUserId === "system" ? "the system" : a.actorUserId}
-              {!compact && a.entityId ? ` · ${a.entity} ${a.entityId}` : ""}
+              By {a.actorUserId === "system" ? "the system" : (a.actorName ?? a.actorUserId)}
+              {!compact && a.entityId ? (
+                <>
+                  {" · "}
+                  {auditHref(a.entity, a.entityId) ? (
+                    <Link href={auditHref(a.entity, a.entityId)!} className="font-semibold text-accent hover:underline">
+                      Open the {a.entity}
+                    </Link>
+                  ) : (
+                    `${a.entity} ${a.entityId}`
+                  )}
+                </>
+              ) : null}
             </p>
             {data.length > 0 && (
               <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">

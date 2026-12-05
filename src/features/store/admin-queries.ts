@@ -169,11 +169,12 @@ export async function getAdminStoreCoupons(): Promise<AdminStoreCoupon[]> {
 // ─── Reviews ─────────────────────────────────────────────────────────
 
 /** /admin/store/reviews: the moderation queue. Default filter `pending`. */
-export async function getAdminStoreReviews(opts: { status?: StoreReviewStatus | "all"; page?: number } = {}): Promise<AdminStoreReviewList> {
+export async function getAdminStoreReviews(opts: { status?: StoreReviewStatus | "all"; page?: number; maxRating?: number } = {}): Promise<AdminStoreReviewList> {
   await requireAdmin();
   const db = getDb();
   const status = opts.status ?? "pending";
-  const where = status === "all" ? undefined : eq(storeProductReviews.status, status);
+  // `maxRating: 2` keeps only the unhappy reviews, the ones worth reading first.
+  const where = and(status === "all" ? undefined : eq(storeProductReviews.status, status), opts.maxRating ? lte(storeProductReviews.rating, opts.maxRating) : undefined);
   const [[totalRow], byStatus] = await Promise.all([
     db.select({ n: count() }).from(storeProductReviews).where(where),
     db.select({ status: storeProductReviews.status, n: count() }).from(storeProductReviews).groupBy(storeProductReviews.status),
@@ -287,21 +288,62 @@ export async function getAdminStoreCollection(collectionId: string): Promise<Adm
 // ─── Audit log ───────────────────────────────────────────────────────
 
 /** /admin/store/audit: newest first. Filter by entity ("order", "product", …) and/or one entity id. */
-export async function getAdminStoreAudit(opts: { entity?: string; entityId?: string; page?: number } = {}): Promise<AdminAuditList> {
+export async function getAdminStoreAudit(
+  opts: {
+    entity?: string;
+    entityId?: string;
+    page?: number;
+    /** An admin user id, or "system". */
+    actor?: string;
+    /** Exact action, e.g. "product.update". */
+    action?: string;
+    /** IST dates, YYYY-MM-DD, inclusive. */
+    from?: string;
+    to?: string;
+  } = {}
+): Promise<AdminAuditList> {
   await requireAdmin();
   const db = getDb();
-  const where = and(opts.entity ? eq(storeAuditLog.entity, opts.entity) : undefined, opts.entityId ? eq(storeAuditLog.entityId, opts.entityId) : undefined);
+  const isDay = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(`${v}T00:00:00+05:30`).getTime());
+  const where = and(
+    opts.entity ? eq(storeAuditLog.entity, opts.entity) : undefined,
+    opts.entityId ? eq(storeAuditLog.entityId, opts.entityId) : undefined,
+    opts.actor ? eq(storeAuditLog.actorUserId, opts.actor) : undefined,
+    opts.action ? eq(storeAuditLog.action, opts.action) : undefined,
+    isDay(opts.from) ? gte(storeAuditLog.createdAt, new Date(`${opts.from}T00:00:00+05:30`)) : undefined,
+    isDay(opts.to) ? lt(storeAuditLog.createdAt, new Date(`${addDaysIST(opts.to, 1)}T00:00:00+05:30`)) : undefined
+  );
   const [totalRow] = await db.select({ n: count() }).from(storeAuditLog).where(where);
   const total = totalRow?.n ?? 0;
   const pg = calculatePagination(total, { page: opts.page, defaultPageSize: 50, maxPageSize: 200 });
-  const rows = await db.select().from(storeAuditLog).where(where).orderBy(desc(storeAuditLog.createdAt)).limit(pg.pageSize).offset(pg.offset);
+  const rows = await db.select().from(storeAuditLog).where(where).orderBy(desc(storeAuditLog.createdAt), desc(storeAuditLog.id)).limit(pg.pageSize).offset(pg.offset);
+  // Admins who also have a household profile get a name; the rest keep their id.
+  const actorIds = [...new Set(rows.map((a) => a.actorUserId).filter((id) => id !== "system"))];
+  const people = actorIds.length ? await db.select({ userId: consumers.userId, name: consumers.name, email: consumers.email }).from(consumers).where(inArray(consumers.userId, actorIds)) : [];
+  const names = new Map(people.map((p) => [p.userId, p.name || p.email]));
   return {
-    rows: rows.map((a) => ({ id: a.id, actorUserId: a.actorUserId, action: a.action, entity: a.entity, entityId: a.entityId, data: a.data, createdAt: a.createdAt })),
+    rows: rows.map((a) => ({ id: a.id, actorUserId: a.actorUserId, action: a.action, entity: a.entity, entityId: a.entityId, data: a.data, createdAt: a.createdAt, actorName: names.get(a.actorUserId) ?? null })),
     total,
     page: pg.page,
     pageSize: pg.pageSize,
     totalPages: pg.totalPages,
   };
+}
+
+/** Who and what appears in the audit log, for the filter menus on /seller-portal/audit. */
+export async function getAdminStoreAuditFacets(): Promise<{ actors: { id: string; name: string | null }[]; actions: string[] }> {
+  await requireAdmin();
+  const db = getDb();
+  const [actorRows, actionRows] = await Promise.all([
+    db
+      .select({ id: storeAuditLog.actorUserId, name: consumers.name, email: consumers.email })
+      .from(storeAuditLog)
+      .leftJoin(consumers, eq(consumers.userId, storeAuditLog.actorUserId))
+      .groupBy(storeAuditLog.actorUserId, consumers.name, consumers.email)
+      .limit(200),
+    db.select({ action: storeAuditLog.action }).from(storeAuditLog).groupBy(storeAuditLog.action).orderBy(asc(storeAuditLog.action)).limit(200),
+  ]);
+  return { actors: actorRows.map((a) => ({ id: a.id, name: a.name || a.email || null })), actions: actionRows.map((a) => a.action) };
 }
 
 // ─── Analytics ───────────────────────────────────────────────────────

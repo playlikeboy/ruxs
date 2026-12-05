@@ -1,0 +1,31 @@
+1
+00:00:00,350 --> 00:00:03,211
+Meet RUXs, your neighbourhood's app.
+
+2
+00:00:03,711 --> 00:00:07,780
+Classes, kits and everyday services from providers near you.
+
+3
+00:00:08,280 --> 00:00:11,374
+Find kids' classes by age and topic.
+
+4
+00:00:11,874 --> 00:00:14,642
+Kids' providers are reviewed by RUXs.
+
+5
+00:00:15,142 --> 00:00:17,771
+Learning kits from our own store.
+
+6
+00:00:18,271 --> 00:00:20,482
+One bag, simple checkout.
+
+7
+00:00:20,982 --> 00:00:24,308
+Track your orders, bookings and daily plans.
+
+8
+00:00:24,808 --> 00:00:28,594
+RUXs. Your neighbourhood, in one app.

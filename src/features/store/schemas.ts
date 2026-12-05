@@ -406,7 +406,21 @@ export const storeCouponSchema = z
     isActive: z.boolean().default(true),
   })
   .refine((v) => v.kind !== "percent" || v.value <= 10_000, { message: "A percent discount can't be more than 100%", path: ["value"] })
-  .refine((v) => !v.startsAt || !v.endsAt || v.startsAt < v.endsAt, { message: "The end must be after the start", path: ["endsAt"] });
+  .refine((v) => !v.startsAt || !v.endsAt || v.startsAt < v.endsAt, { message: "The end must be after the start", path: ["endsAt"] })
+  // The form checks these too (coupon-draft.ts), but the form is not the boundary: a coupon that
+  // can make a whole bag free must never be saved switched on. A coupon being switched off always saves.
+  .refine((v) => !v.isActive || v.kind !== "flat" || v.minOrderPaise >= v.value, {
+    message: "Set a minimum order of at least the amount off. Without it a smaller order would have all its items free.",
+    path: ["minOrderPaise"],
+  })
+  .refine((v) => !v.isActive || v.kind !== "percent" || v.value < 10_000 || v.maxDiscountPaise != null, {
+    message: "100% off makes the items free. Add the most it can take off.",
+    path: ["maxDiscountPaise"],
+  })
+  .refine((v) => !v.isActive || v.usageLimit == null || v.perUserLimit == null || v.perUserLimit <= v.usageLimit, {
+    message: "Uses per household can't be more than the total uses allowed",
+    path: ["perUserLimit"],
+  });
 
 export type StoreCouponInput = z.input<typeof storeCouponSchema>;
 
@@ -466,8 +480,16 @@ export const bulkStockSchema = z
     /** Alternative to `rows`: CSV text with `sku,stock` columns. */
     csv: z.string().max(200_000).optional(),
     note: optionalText(200),
+    /** Work out and report the changes; write nothing. */
+    dryRun: z.boolean().default(false),
   })
   .refine((v) => (v.rows && v.rows.length > 0) || (v.csv && v.csv.trim().length > 0), { message: "Add at least one row" });
+
+/** Seller portal product list: one action on the ticked products. */
+export const bulkStoreProductsSchema = z.object({
+  productIds: z.array(id).min(1, "Pick at least one product").max(100, "Up to 100 products at a time"),
+  action: z.enum(["live", "hide", "archive"]),
+});
 
 export const storeExportOrdersSchema = z.object({
   status: z.enum(["all", "open", "refund_due", "to_forward", ...STORE_ORDER_STATUSES]).default("all"),

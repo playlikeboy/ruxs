@@ -32,8 +32,17 @@ export const cancelKidsBookingSchema = z.object({
 export const providerKidsBookingSchema = z.object({
   slug: z.string().min(1).max(120),
   bookingId: z.string().uuid(),
-  action: z.enum(["accept", "decline", "completed", "cancelled"]),
+  action: z.enum(["accept", "decline", "completed", "no_show", "cancelled", "collect_cash"]),
   reason: z.string().max(255).optional(),
+  // "completed" on a pay-at-session class: false leaves the fee as still due.
+  cashCollected: z.boolean().optional(),
+});
+
+export const workshopAttendanceSchema = z.object({
+  slug: z.string().min(1).max(120),
+  enrollmentId: z.string().uuid(),
+  action: z.enum(["attended", "absent", "collect_cash"]),
+  cashCollected: z.boolean().optional(),
 });
 
 export const enrollWorkshopSchema = z.object({

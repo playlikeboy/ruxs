@@ -1,4 +1,5 @@
 import { requireVendorModule } from "@/lib/auth/session";
+import { ExportCsvLink } from "@/components/ui/export-csv-link";
 import Link from "next/link";
 import { formatINR } from "@/core/money";
 import { todayIST } from "@/core/time";
@@ -27,7 +28,16 @@ export default async function SubscriptionsPage({ params }: { params: Promise<{ 
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
-      <PageHeader title="Subscriptions" description="Every household plan, from the app and from your imports." />
+      <PageHeader
+        title="Subscriptions"
+        description="Every household plan, from the app and from your imports."
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportCsvLink href={`/merchant-panel/${slug}/export/subscriptions`} label="Export plans" count={rows.length} />
+            <ExportCsvLink href={`/merchant-panel/${slug}/export/deliveries`} label="Export deliveries" />
+          </div>
+        }
+      />
       <dl className="grid grid-cols-3 gap-2">
         <div className="rounded-card border border-line bg-surface p-3">
           <dt className="text-xs text-muted">Active</dt>

@@ -34,6 +34,8 @@ function getIsClient() {
 function getIsStandalone() {
   if (typeof window === "undefined") return false;
   return (
+    // The Android app (mobile/) adds this token to its WebView user agent.
+    /\bRUXsAndroid\//.test(window.navigator.userAgent) ||
     window.matchMedia("(display-mode: standalone)").matches ||
     // @ts-expect-error - iOS Safari specific property
     window.navigator.standalone === true

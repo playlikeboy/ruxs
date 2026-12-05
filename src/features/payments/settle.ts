@@ -66,7 +66,8 @@ export async function settlePayment(input: {
         .update(bookings)
         .set({
           paymentStatus: cancelled ? "refund_due" : "paid",
-          ...(booking?.status === "held" ? { status: "confirmed", heldUntil: null } : {}),
+          ...(cancelled ? { refundPaise: payment.amountPaise } : {}),
+          ...(booking?.status === "held" ? { status: "confirmed", heldUntil: null, confirmedAt: new Date() } : {}),
           updatedAt: new Date(),
         })
         .where(eq(bookings.id, payment.bookingId));

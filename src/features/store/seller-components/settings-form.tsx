@@ -1,14 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { Store } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
 import { Field, Input, Textarea, Toggle } from "@/components/ui/field";
-import { rupeesToPaise } from "@/core/money";
+import { formatINR, rupeesToPaise } from "@/core/money";
+import { AdminDialog } from "@/features/admin/components/admin-dialog";
 import { saveStoreSettings } from "../actions";
 import type { StoreSettings } from "../types";
-import { ErrorNote } from "./seller-ui";
+import { DialogButtons, ErrorNote } from "./seller-ui";
 import { paiseToInput } from "./store-labels";
 import { useStoreAction } from "./use-store-action";
+import { useLeaveConfirm } from "./use-unsaved-guard";
+
+const RUPEES = /^\d+(\.\d{1,2})?$/;
+const DAYS = /^\d+$/;
 
 const optionalPaise = (v: string) => (v.trim() === "" ? null : rupeesToPaise(v));
 const whole = (v: string) => Math.round(Number(v || 0));
@@ -18,7 +24,8 @@ const heading = "text-base font-semibold text-ink";
 
 /** Store-wide switches. Money fields are typed in rupees and sent as integer paise. */
 export function StoreSettingsForm({ settings: s }: { settings: StoreSettings }) {
-  const { pending, error, run } = useStoreAction();
+  const { pending, error, setError, run } = useStoreAction();
+  const [confirmClose, setConfirmClose] = useState(false);
   const [isOpen, setIsOpen] = useState(s.isOpen);
   const [closedMessage, setClosedMessage] = useState(s.closedMessage ?? "");
   const [codEnabled, setCodEnabled] = useState(s.codEnabled);
@@ -37,8 +44,63 @@ export function StoreSettingsForm({ settings: s }: { settings: StoreSettings }) 
   const [lng, setLng] = useState(String(s.serviceLongitude));
   const [radius, setRadius] = useState(String(s.serviceRadiusKm));
 
+  const snapshot = JSON.stringify([isOpen, closedMessage, codEnabled, codMax, deliveryFee, freeAbove, minOrder, etaMin, etaMax, dispatchDays, returnDays, autoForward, mode, city, lat, lng, radius]);
+  const [saved, setSaved] = useState(snapshot);
+  const dirty = snapshot !== saved;
+  useLeaveConfirm(dirty && !pending);
+
+  /** What is wrong with the form as typed, or null. */
+  function problem(): string | null {
+    const money: [string, string, boolean][] = [
+      ["Delivery fee", deliveryFee, true],
+      ["Free above", freeAbove, false],
+      ["Minimum order", minOrder, true],
+      ["COD limit", codEnabled ? codMax : "", false],
+    ];
+    for (const [label, v, required] of money) {
+      if (!v.trim() && required) return `${label}: enter an amount (0 is fine)`;
+      if (v.trim() && !RUPEES.test(v.trim())) return `${label}: enter rupees like 499 or 499.50`;
+    }
+    if (freeAbove.trim() && rupeesToPaise(freeAbove.trim()) <= 0) return "Free above ₹0 makes every delivery free. Set the delivery fee to 0 instead, or leave this blank.";
+    if (codEnabled && codMax.trim() && rupeesToPaise(codMax.trim()) <= 0) return "A COD limit of ₹0 blocks every COD order. Switch cash on delivery off instead, or leave the limit blank.";
+    if (codEnabled && codMax.trim() && rupeesToPaise(codMax.trim()) < rupeesToPaise(minOrder.trim() || "0")) {
+      return "The COD limit is below the minimum order, so no order could ever pay by COD";
+    }
+    const days: [string, string, number][] = [
+      ["Fastest delivery", etaMin, 60],
+      ["Slowest delivery", etaMax, 60],
+      ["Dispatch time", dispatchDays, 30],
+      ["Return window", returnDays, 90],
+    ];
+    for (const [label, v, max] of days) {
+      if (!DAYS.test(v.trim())) return `${label}: enter whole days`;
+      if (Number(v) > max) return `${label} can be ${max} days at most`;
+    }
+    if (Number(etaMin) > Number(etaMax)) return "The slowest delivery must be at least the fastest";
+    if (mode === "geofence") {
+      if (city.trim().length < 2) return "Enter the city name";
+      if (!DAYS.test(radius.trim()) || Number(radius) < 1 || Number(radius) > 200) return "Radius: enter 1 to 200 km";
+      const la = Number(lat);
+      const lo = Number(lng);
+      if (!lat.trim() || !Number.isFinite(la) || la < -90 || la > 90) return "Centre latitude: enter a number from -90 to 90";
+      if (!lng.trim() || !Number.isFinite(lo) || lo < -180 || lo > 180) return "Centre longitude: enter a number from -180 to 180";
+      // India sits roughly inside 6–38°N, 68–98°E: outside it nobody could order.
+      if (la < 6 || la > 38 || lo < 68 || lo > 98) return "That centre point is outside India. Check the latitude and longitude are not swapped.";
+    }
+    return null;
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    const found = problem();
+    if (found) return setError(found);
+    // Closing the store stops every checkout: ask once.
+    if (!isOpen && s.isOpen && !confirmClose) return setConfirmClose(true);
+    save();
+  }
+
+  function save() {
+    const sent = snapshot;
     run(
       () =>
         saveStoreSettings({
@@ -60,7 +122,13 @@ export function StoreSettingsForm({ settings: s }: { settings: StoreSettings }) 
           serviceRadiusKm: whole(radius),
           dispatchDays: whole(dispatchDays),
         }),
-      { success: "Store settings saved" }
+      {
+        success: !isOpen && s.isOpen ? "Saved. The store is now closed for orders." : isOpen && !s.isOpen ? "Saved. The store is open for orders again." : "Store settings saved",
+        onOk: () => {
+          setSaved(sent);
+          setConfirmClose(false);
+        },
+      }
     );
   }
 
@@ -72,7 +140,7 @@ export function StoreSettingsForm({ settings: s }: { settings: StoreSettings }) 
   ];
 
   return (
-    <form onSubmit={submit} className="max-w-2xl space-y-6">
+    <form onSubmit={submit} noValidate className="max-w-2xl space-y-6">
       <section aria-labelledby="st-open" className={section}>
         <h2 id="st-open" className={heading}>Open for orders</h2>
         <Toggle id="st-is-open" label={isOpen ? "Open: households can order" : "Closed: households can browse but not order"} checked={isOpen} onChange={setIsOpen} />
@@ -88,7 +156,7 @@ export function StoreSettingsForm({ settings: s }: { settings: StoreSettings }) 
         <p className="text-sm text-muted">Online payment through Razorpay is always on.</p>
         <Toggle id="st-cod" label="Cash on delivery" checked={codEnabled} onChange={setCodEnabled} />
         {codEnabled && (
-          <Field label="COD limit (₹)" htmlFor="st-codmax" hint="Orders above this must pay online. Blank = no limit. A shipping zone can also switch COD off.">
+          <Field label="COD limit (₹)" htmlFor="st-codmax" hint={`Orders above this must pay online. Blank = no limit. A shipping zone can also switch COD off.${codMax.trim() && RUPEES.test(codMax.trim()) ? ` Now: up to ${formatINR(rupeesToPaise(codMax.trim()))}.` : ""}`}>
             <Input id="st-codmax" {...money} value={codMax} onChange={(e) => setCodMax(e.target.value)} />
           </Field>
         )}
@@ -172,10 +240,29 @@ export function StoreSettingsForm({ settings: s }: { settings: StoreSettings }) 
         )}
       </section>
 
-      <ErrorNote>{error}</ErrorNote>
-      <button type="submit" disabled={pending} aria-busy={pending} className={buttonClass("primary", "lg")}>
-        {pending ? "Saving…" : "Save settings"}
-      </button>
+      {/* Sticky, with the error inside it: Save is reachable from any section and a refusal is never off-screen. */}
+      <div className="sticky bottom-0 z-10 -mx-4 space-y-2 border-t border-line bg-bg px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:mx-0 sm:px-0">
+        <ErrorNote>{error}</ErrorNote>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <button type="submit" disabled={pending || !dirty} aria-busy={pending} className={buttonClass("primary", "lg")}>
+            {pending ? "Saving…" : "Save settings"}
+          </button>
+          <p className="text-sm text-muted" aria-live="polite">
+            {pending ? "" : dirty ? "Unsaved changes" : "All changes saved"}
+          </p>
+        </div>
+      </div>
+
+      <AdminDialog
+        open={confirmClose}
+        onClose={() => !pending && setConfirmClose(false)}
+        busy={pending}
+        icon={<Store className="h-5 w-5" />}
+        title="Close the store for orders?"
+        description="Households can still browse, but nobody can check out until you open it again. Orders already placed are not affected."
+      >
+        <DialogButtons pending={pending} danger dismiss="Keep it open" confirm="Close the store" busyText="Saving…" onCancel={() => setConfirmClose(false)} onConfirm={save} />
+      </AdminDialog>
     </form>
   );
 }

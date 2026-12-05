@@ -40,12 +40,19 @@ async function serveVideo(request: Request, env: CloudflareEnv): Promise<Respons
   return new Response(request.method === "HEAD" ? null : body.slice(start, end + 1), { status: 206, headers });
 }
 
+// Vulnerability scanners probe for PHP/WordPress/dotfiles. Rendering the Next.js
+// 404 for each costs CPU (and tripped the Worker CPU limit), so answer them here.
+const PROBE_PATH = /\.(php\d?|asp|aspx|jsp|cgi|env|ini|sql|bak|old)$|^\/(wp-|wordpress|xmlrpc|cgi-bin|phpmyadmin|\.git|\.env|\.aws|\.ssh|vendor\/phpunit)/i;
+
 export default {
   async fetch(request: Request, env: CloudflareEnv, ctx: ExecutionContext) {
     if (typeof process !== "undefined" && process.env) {
       Object.assign(process.env, env);
     }
     const { pathname } = new URL(request.url);
+    if (PROBE_PATH.test(pathname)) {
+      return new Response("Not found", { status: 404, headers: { "cache-control": "public, max-age=86400" } });
+    }
     if (pathname.startsWith("/videos/") && (request.method === "GET" || request.method === "HEAD")) {
       return serveVideo(request, env);
     }

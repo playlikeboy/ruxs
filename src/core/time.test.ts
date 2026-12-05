@@ -50,3 +50,18 @@ describe("dayLabelIST", () => {
     expect(dayLabelIST("2026-10-20", "2026-10-15")).toContain("20");
   });
 });
+
+import { dateLabelIST } from "./time";
+
+describe("dateLabelIST", () => {
+  it("is never relative", () => {
+    expect(dateLabelIST("2026-10-15")).toContain("15");
+    expect(dateLabelIST("2026-10-15")).not.toBe("Today");
+  });
+
+  it("dayLabelIST with a malformed today falls back to the plain date instead of throwing", () => {
+    // /app/bookings crashed with "RangeError: Invalid time value" for a session today or tomorrow.
+    expect(() => dayLabelIST("2026-10-15", "")).not.toThrow();
+    expect(dayLabelIST("2026-10-15", "")).toBe(dateLabelIST("2026-10-15"));
+  });
+});

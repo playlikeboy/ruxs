@@ -23,6 +23,7 @@ import { moveStoreReturn, refundStoreReturn as refundStoreReturnCore } from "./r
 import {
   bulkForwardStoreOrdersSchema,
   bulkStockSchema,
+  bulkStoreProductsSchema,
   forwardStoreOrderSchema,
   importStoreProductsSchema,
   moderateStoreReviewSchema,
@@ -75,9 +76,9 @@ function revalidateOrder(orderId: string) {
 
 /** Creates (no id) or updates a shipping zone. */
 export async function saveStoreShippingZone(input: unknown): Promise<StoreActionResult<{ id: string }>> {
+  const { user } = await requireAdmin();
   const parsed = storeShippingZoneSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const db = getDb();
   const { id, ...data } = parsed.data;
   const now = new Date();
@@ -104,9 +105,9 @@ export async function saveStoreShippingZone(input: unknown): Promise<StoreAction
 
 /** Removes a zone. One that already priced an order is switched off instead (orders keep pointing at it). */
 export async function deleteStoreShippingZone(input: unknown): Promise<StoreActionResult<{ deactivated: boolean }>> {
+  const { user } = await requireAdmin();
   const parsed = storeZoneIdSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid shipping zone");
-  const { user } = await requireAdmin();
   const db = getDb();
   const zoneId = parsed.data.zoneId;
   const [used] = await db.select({ id: storeOrders.id }).from(storeOrders).where(eq(storeOrders.zoneId, zoneId)).limit(1);
@@ -136,9 +137,9 @@ export async function deleteStoreShippingZone(input: unknown): Promise<StoreActi
 
 /** Creates (no id) or updates a fulfilment partner. */
 export async function saveStorePartner(input: unknown): Promise<StoreActionResult<{ id: string }>> {
+  const { user } = await requireAdmin();
   const parsed = storePartnerSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const db = getDb();
   const { id, ...data } = parsed.data;
   const now = new Date();
@@ -170,9 +171,9 @@ export async function saveStorePartner(input: unknown): Promise<StoreActionResul
 
 /** Removes a partner. One that has ever been sent an order is switched off instead. */
 export async function deleteStorePartner(input: unknown): Promise<StoreActionResult<{ deactivated: boolean }>> {
+  const { user } = await requireAdmin();
   const parsed = storePartnerIdSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid partner");
-  const { user } = await requireAdmin();
   const db = getDb();
   const partnerId = parsed.data.partnerId;
   const [used] = await db.select({ id: storeOrders.id }).from(storeOrders).where(eq(storeOrders.partnerId, partnerId)).limit(1);
@@ -202,9 +203,9 @@ export async function deleteStorePartner(input: unknown): Promise<StoreActionRes
 
 /** Active partners that cover this order's PIN code / state, best match first. */
 export async function suggestPartnerForOrder(input: unknown): Promise<StoreActionResult<{ suggestions: AdminPartnerSuggestion[]; best: AdminPartnerSuggestion | null }>> {
+  await requireAdmin();
   const parsed = storeOrderIdSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid order");
-  await requireAdmin();
   const db = getDb();
   const [order] = await db
     .select({ pincode: storeOrders.shipPincode, state: storeOrders.shipState })
@@ -225,9 +226,9 @@ export async function suggestPartnerForOrder(input: unknown): Promise<StoreActio
 export async function forwardStoreOrder(
   input: unknown
 ): Promise<StoreActionResult<{ partnerId: string; partnerName: string; reassigned: boolean; emailed: boolean }>> {
+  const { user } = await requireAdmin();
   const parsed = forwardStoreOrderSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const db = getDb();
   const r = await forwardStoreOrderCore(db, { orderId: parsed.data.orderId, partnerId: parsed.data.partnerId, actorId: user.id });
   if (!r.ok) return fail(r.error);
@@ -244,9 +245,9 @@ export async function forwardStoreOrder(
 export async function bulkForwardStoreOrders(
   input: unknown
 ): Promise<StoreActionResult<{ forwarded: number; emailed: number; skipped: { orderId: string; orderNumber: string | null; error: string }[] }>> {
+  const { user } = await requireAdmin();
   const parsed = bulkForwardStoreOrdersSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const db = getDb();
   const orderIds = [...new Set(parsed.data.orderIds)];
   const orders = await db
@@ -290,9 +291,9 @@ export async function bulkForwardStoreOrders(
  * household; the partner reference, note and courier name stay internal.
  */
 export async function updateStoreOrderFulfilment(input: unknown): Promise<StoreActionResult> {
+  const { user } = await requireAdmin();
   const parsed = updateStoreOrderFulfilmentSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const db = getDb();
   const d = parsed.data;
   const [row] = await db
@@ -323,9 +324,9 @@ export async function updateStoreOrderFulfilment(input: unknown): Promise<StoreA
 
 /** Creates (no id) or updates a coupon. Codes are unique whatever the letter case. */
 export async function saveStoreCoupon(input: unknown): Promise<StoreActionResult<{ id: string; code: string }>> {
+  const { user } = await requireAdmin();
   const parsed = storeCouponSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const db = getDb();
   const { id, ...data } = parsed.data;
   // The cap only means something for percent coupons.
@@ -365,9 +366,9 @@ export async function saveStoreCoupon(input: unknown): Promise<StoreActionResult
 
 /** Removes a coupon. One that an order has used is switched off instead (redemptions are kept). */
 export async function deleteStoreCoupon(input: unknown): Promise<StoreActionResult<{ deactivated: boolean }>> {
+  const { user } = await requireAdmin();
   const parsed = storeCouponIdSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid coupon");
-  const { user } = await requireAdmin();
   const db = getDb();
   const couponId = parsed.data.couponId;
   let deactivated = false;
@@ -389,9 +390,9 @@ export async function deleteStoreCoupon(input: unknown): Promise<StoreActionResu
 
 /** Publishes, hides or re-queues a review. Only published reviews count towards ratings. */
 export async function moderateStoreReview(input: unknown): Promise<StoreActionResult<{ status: StoreReviewStatus }>> {
+  const { user } = await requireAdmin();
   const parsed = moderateStoreReviewSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid review");
-  const { user } = await requireAdmin();
   const db = getDb();
   const [row] = await db
     .update(storeProductReviews)
@@ -413,9 +414,9 @@ export async function moderateStoreReview(input: unknown): Promise<StoreActionRe
  * `restock` is false. `note` is shown to the household.
  */
 export async function updateStoreReturn(input: unknown): Promise<StoreActionResult<{ status: StoreReturnStatus; restocked: boolean }>> {
+  const { user } = await requireAdmin();
   const parsed = updateStoreReturnSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const d = parsed.data;
   if (d.to === "rejected" && !d.note) return fail("Add a short reason the household will see");
   const r = await moveStoreReturn(getDb(), { returnId: d.returnId, to: d.to, actorId: user.id, note: d.note, restock: d.restock });
@@ -432,9 +433,9 @@ export async function updateStoreReturn(input: unknown): Promise<StoreActionResu
 
 /** Refunds a received return: through Razorpay for online orders, recorded by hand for COD. */
 export async function refundStoreReturn(input: unknown): Promise<StoreActionResult<{ refundId: string | null; amountPaise: number }>> {
+  const { user } = await requireAdmin();
   const parsed = refundStoreReturnSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid return");
-  const { user } = await requireAdmin();
   const r = await refundStoreReturnCore(getDb(), { returnId: parsed.data.returnId, actorId: user.id, note: parsed.data.note });
   if (!r.ok) return r;
   revalidatePath(`${ADMIN}/returns`);
@@ -450,9 +451,9 @@ export async function refundStoreReturn(input: unknown): Promise<StoreActionResu
  * products are replaced, in the order given; archived products are dropped.
  */
 export async function saveStoreCollection(input: unknown): Promise<StoreActionResult<{ id: string; slug: string }>> {
+  const { user } = await requireAdmin();
   const parsed = storeCollectionSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const db = getDb();
   const { id, slug: rawSlug, productIds, ...data } = parsed.data;
   const slug = rawSlug || storeSlug(data.title);
@@ -504,9 +505,9 @@ export async function saveStoreCollection(input: unknown): Promise<StoreActionRe
 
 /** Deletes a collection (the products themselves are untouched). */
 export async function deleteStoreCollection(input: unknown): Promise<StoreActionResult> {
+  const { user } = await requireAdmin();
   const parsed = storeCollectionIdSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid collection");
-  const { user } = await requireAdmin();
   const db = getDb();
   const [row] = await db
     .delete(storeCollections)
@@ -527,9 +528,9 @@ export async function deleteStoreCollection(input: unknown): Promise<StoreAction
  * number and skipped; valid rows are written in one transaction.
  */
 export async function importStoreProducts(input: unknown): Promise<StoreActionResult<{ result: StoreImportResult }>> {
+  const { user } = await requireAdmin();
   const parsed = importStoreProductsSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const result = await importStoreProductsCore(getDb(), { csv: parsed.data.csv, dryRun: parsed.data.dryRun, actorId: user.id });
   if (!result.dryRun) {
     revalidatePath(SHOP, "layout");
@@ -544,17 +545,63 @@ export async function importStoreProducts(input: unknown): Promise<StoreActionRe
  * Input: { mode?, rows?: [{ sku, qty }], csv?: "sku,stock" text, note? }.
  */
 export async function bulkUpdateStoreStock(input: unknown): Promise<StoreActionResult<{ result: StoreBulkStockResult }>> {
+  const { user } = await requireAdmin();
   const parsed = bulkStockSchema.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
-  const { user } = await requireAdmin();
   const d = parsed.data;
-  const result = await bulkUpdateStockCore(getDb(), { mode: d.mode, rows: d.rows, csv: d.csv, note: d.note, actorId: user.id });
-  if (result.updated > 0) {
+  const result = await bulkUpdateStockCore(getDb(), { mode: d.mode, rows: d.rows, csv: d.csv, note: d.note, actorId: user.id, dryRun: d.dryRun });
+  if (result.updated > 0 && !result.dryRun) {
     revalidatePath(SHOP, "layout");
     revalidatePath(`${ADMIN}/products`);
     revalidatePath(ADMIN);
   }
   return { ok: true, result };
+}
+
+/**
+ * One action on many products from the product list: "live" shows them in the
+ * store, "hide" takes them off it, "archive" hides them everywhere (never
+ * deletes: orders reference them). Archived products are left alone by live
+ * and hide. Input: { productIds, action }.
+ */
+export async function bulkSetStoreProducts(input: unknown): Promise<StoreActionResult<{ changed: number; skipped: number }>> {
+  const { user } = await requireAdmin();
+  const parsed = bulkStoreProductsSchema.safeParse(input);
+  if (!parsed.success) return fail(firstIssue(parsed.error));
+  const db = getDb();
+  const ids = [...new Set(parsed.data.productIds)];
+  const action = parsed.data.action;
+  const now = new Date();
+  const set =
+    action === "archive" ? { archivedAt: now, isFeatured: false, updatedAt: now } : { isActive: action === "live", updatedAt: now };
+  const changed = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(storeProducts)
+      .set(set)
+      .where(
+        and(
+          inArray(storeProducts.id, ids),
+          sql`${storeProducts.archivedAt} is null`,
+          action === "archive" ? undefined : ne(storeProducts.isActive, action === "live")
+        )
+      )
+      .returning({ id: storeProducts.id, sku: storeProducts.sku });
+    if (rows.length > 0) {
+      await writeStoreAudit(
+        tx,
+        { actorUserId: user.id, action: `product.bulk_${action}`, entity: "product", data: { count: rows.length, skus: rows.slice(0, 100).map((r) => r.sku) } },
+        { strict: true }
+      );
+    }
+    return rows;
+  });
+  if (changed.length > 0) {
+    revalidatePath(SHOP, "layout");
+    revalidatePath(`${ADMIN}/products`);
+    for (const r of changed) revalidatePath(`${ADMIN}/products/${r.id}`);
+    revalidatePath(ADMIN);
+  }
+  return { ok: true, changed: changed.length, skipped: ids.length - changed.length };
 }
 
 /** Product catalog as CSV text for download (re-importable). */
@@ -567,9 +614,9 @@ export async function exportStoreProductsCsv(): Promise<StoreActionResult<{ expo
 
 /** Orders as CSV text for download. Input: { status?, from?, to? } with IST dates (YYYY-MM-DD). Contains customer details: logged in the audit trail. */
 export async function exportStoreOrdersCsv(input: unknown): Promise<StoreActionResult<{ export: StoreCsvExport }>> {
+  const { user } = await requireAdmin();
   const parsed = storeExportOrdersSchema.safeParse(input ?? {});
   if (!parsed.success) return fail("Pick valid dates");
-  const { user } = await requireAdmin();
   const data = await getAdminStoreOrdersExport(parsed.data);
   await writeStoreAudit(getDb(), { actorUserId: user.id, action: "export.orders", entity: "export", data: { ...parsed.data, rows: data.rowCount } });
   return { ok: true, export: data };

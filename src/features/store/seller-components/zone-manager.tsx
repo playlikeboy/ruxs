@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { Field, Input, Textarea, Toggle } from "@/components/ui/field";
 import { formatINR, rupeesToPaise } from "@/core/money";
-import { etaLabel } from "@/core/store";
+import { etaLabel, isValidPinPrefix, isValidPincode, resolveShippingZone } from "@/core/store";
 import { AdminDialog } from "@/features/admin/components/admin-dialog";
 import { deleteStoreShippingZone, saveStoreShippingZone } from "../admin-actions";
 import type { AdminShippingZone } from "../types";
@@ -57,6 +57,84 @@ const toInput = (d: Draft) => ({
   sort: Math.round(Number(d.sort || 0)),
 });
 
+const RUPEES = /^\d+(\.\d{1,2})?$/;
+const DAYS = /^\d+$/;
+
+/** What is wrong with the form as typed, or null. */
+function zoneDraftProblem(d: Draft): string | null {
+  if (d.name.trim().length < 2) return "Give the zone a name";
+  const pins = parsePinPrefixes(d.pinPrefixes);
+  const badPin = pins.find((p) => !isValidPinPrefix(p));
+  if (badPin) return `"${badPin.slice(0, 12)}" is not a PIN prefix. Use 1 to 6 digits, like 834 or 834001.`;
+  if (pins.length === 0 && d.states.length === 0) return "Add at least one PIN prefix or pick a state";
+  if (!RUPEES.test(d.fee.trim() || "0")) return "Delivery fee: enter rupees like 40 or 49.50";
+  if (d.freeAbove.trim()) {
+    if (!RUPEES.test(d.freeAbove.trim())) return "Free above: enter rupees like 499, or leave it blank";
+    if (rupeesToPaise(d.freeAbove.trim()) <= 0) return "Free above ₹0 makes every order free. Set the delivery fee to 0 instead, or leave this blank.";
+  }
+  if (!DAYS.test(d.etaMin.trim()) || !DAYS.test(d.etaMax.trim())) return "Delivery time: enter whole days";
+  if (Number(d.etaMin) > 60 || Number(d.etaMax) > 60) return "Delivery time can be 60 days at most";
+  if (Number(d.etaMin) > Number(d.etaMax)) return "The slowest delivery must be at least the fastest";
+  return null;
+}
+
+/** Other active zones that claim the same PIN prefix or state: the tie goes to the lower position. */
+function zoneOverlaps(d: Draft, zones: AdminShippingZone[]): string[] {
+  if (!d.isActive) return [];
+  const pins = new Set(parsePinPrefixes(d.pinPrefixes));
+  const out: string[] = [];
+  for (const z of zones) {
+    if (z.id === d.id || !z.isActive) continue;
+    const samePins = z.pinPrefixes.filter((p) => pins.has(p));
+    const sameStates = z.states.filter((s) => d.states.includes(s));
+    if (samePins.length) out.push(`${z.name} also lists PIN ${samePins.slice(0, 4).join(", ")}${samePins.length > 4 ? ` +${samePins.length - 4} more` : ""}`);
+    if (sameStates.length) out.push(`${z.name} also lists ${sameStates.slice(0, 3).join(", ")}${sameStates.length > 3 ? ` +${sameStates.length - 3} more` : ""}`);
+  }
+  return out;
+}
+
+/** Type a PIN code, see which zone prices it. Runs the same rule the checkout uses. */
+function ZoneTester({ zones, defaults }: { zones: AdminShippingZone[]; defaults: ZoneDefaults }) {
+  const [pin, setPin] = useState("");
+  const valid = isValidPincode(pin);
+  const hit = valid
+    ? resolveShippingZone({ pincode: pin }, zones, { deliveryFeePaise: defaults.feePaise, freeDeliveryAbovePaise: defaults.freeAbovePaise, defaultEtaMinDays: defaults.etaMinDays, defaultEtaMaxDays: defaults.etaMaxDays })
+    : null;
+  return (
+    <div className="rounded-card border border-line bg-surface p-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Check a PIN code" htmlFor="zn-test" className="w-40">
+          <Input id="zn-test" inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} placeholder="834001" className="tabular-nums" />
+        </Field>
+        <p className="min-h-11 flex-1 basis-56 text-sm text-ink" aria-live="polite">
+          {!pin ? (
+            <span className="text-muted">See which zone a PIN code falls in, and what it is charged.</span>
+          ) : !hit ? (
+            <span className="text-muted">Type all 6 digits.</span>
+          ) : (
+            <>
+              <span className="font-semibold">{hit.zoneName ?? "No zone: the store-wide defaults"}</span>
+              <span className="block tabular-nums text-muted">
+                {hit.feePaise === 0 ? "Free delivery" : `${formatINR(hit.feePaise)} delivery`}
+                {hit.feePaise > 0 && hit.freeAbovePaise != null ? `, free above ${formatINR(hit.freeAbovePaise)}` : ""} · {etaLabel(hit.etaMinDays, hit.etaMaxDays)} ·{" "}
+                {hit.codAllowed ? "COD allowed" : "no COD"}
+              </span>
+              {hit.matchedBy === "default" && <span className="block text-xs text-muted">A zone that only lists states is matched from the address, not the PIN code.</span>}
+            </>
+          )}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+interface ZoneDefaults {
+  feePaise: number;
+  freeAbovePaise: number | null;
+  etaMinDays: number;
+  etaMaxDays: number;
+}
+
 function coverage(z: AdminShippingZone): string {
   const pins = z.pinPrefixes.length ? `PIN ${z.pinPrefixes.slice(0, 6).join(", ")}${z.pinPrefixes.length > 6 ? ` +${z.pinPrefixes.length - 6} more` : ""}` : "";
   const states = z.states.length ? `${z.states.slice(0, 3).join(", ")}${z.states.length > 3 ? ` +${z.states.length - 3} more` : ""}` : "";
@@ -64,7 +142,7 @@ function coverage(z: AdminShippingZone): string {
 }
 
 /** Delivery fee, time and COD by PIN prefix or state. The longest matching PIN prefix wins, then a state match. */
-export function ZoneManager({ zones }: { zones: AdminShippingZone[] }) {
+export function ZoneManager({ zones, defaults }: { zones: AdminShippingZone[]; defaults: ZoneDefaults }) {
   const { pending, error, setError, run } = useStoreAction();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState<AdminShippingZone | null>(null);
@@ -73,10 +151,14 @@ export function ZoneManager({ zones }: { zones: AdminShippingZone[] }) {
   const days = { inputMode: "numeric" as const, type: "number", min: 0, max: 60, step: 1, className: "tabular-nums" };
 
   if (draft) {
+    const overlaps = zoneOverlaps(draft, zones);
     return (
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
+          const problem = zoneDraftProblem(draft);
+          if (problem) return setError(problem);
           run(() => saveStoreShippingZone(toInput(draft)), { success: draft.id ? "Zone saved" : "Zone added", onOk: () => setDraft(null) });
         }}
         className="max-w-2xl space-y-4 rounded-card border border-line bg-surface p-4 sm:p-6"
@@ -108,6 +190,17 @@ export function ZoneManager({ zones }: { zones: AdminShippingZone[] }) {
         </div>
         <Toggle id="zn-cod" label="Cash on delivery allowed here" checked={draft.codAllowed} onChange={(v) => set("codAllowed", v)} />
         <Toggle id="zn-active" label="Zone is on" checked={draft.isActive} onChange={(v) => set("isActive", v)} />
+        {overlaps.length > 0 && (
+          <div role="status" className="rounded-[10px] bg-butter px-3 py-2 text-sm text-warn">
+            <p className="font-semibold">Overlaps another zone</p>
+            <ul className="mt-0.5 list-disc pl-4">
+              {overlaps.map((o) => (
+                <li key={o}>{o}</li>
+              ))}
+            </ul>
+            <p className="mt-1">Where two zones tie, the one with the lower position wins.</p>
+          </div>
+        )}
         <ErrorNote>{error}</ErrorNote>
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={pending} aria-busy={pending} className={buttonClass("primary", "lg")}>
@@ -161,6 +254,14 @@ export function ZoneManager({ zones }: { zones: AdminShippingZone[] }) {
                 <span className="block text-xs text-muted">{etaLabel(z.etaMinDays, z.etaMaxDays)}</span>
               </p>
               <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => run(() => saveStoreShippingZone({ ...toInput(toDraft(z)), isActive: !z.isActive }), { toastError: true, success: z.isActive ? `${z.name} switched off` : `${z.name} switched on` })}
+                  className={buttonClass("secondary", "sm")}
+                >
+                  {z.isActive ? "Switch off" : "Switch on"}
+                </button>
                 <button type="button" disabled={pending} onClick={() => setDraft(toDraft(z))} className={buttonClass("secondary", "sm")}>
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
                 </button>
@@ -172,6 +273,8 @@ export function ZoneManager({ zones }: { zones: AdminShippingZone[] }) {
           ))}
         </ul>
       )}
+
+      {zones.some((z) => z.isActive) && <ZoneTester zones={zones} defaults={defaults} />}
 
       <AdminDialog
         open={!!removing}

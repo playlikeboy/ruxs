@@ -3,11 +3,12 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Pencil, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, EyeOff, Pencil, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { Field, Input, Textarea, Toggle } from "@/components/ui/field";
 import { storeSlug } from "@/core/store";
+import { AdminDialog } from "@/features/admin/components/admin-dialog";
 import { saveStoreCategory } from "../actions";
 import type { AdminStoreCategory } from "../types";
 
@@ -40,13 +41,18 @@ export function StoreCategoryEditor({ categories }: { categories: AdminStoreCate
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [hiding, setHiding] = useState<AdminStoreCategory | null>(null);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
 
   const payload = (d: Omit<Draft, "isNew">) => ({ id: d.id, name: d.name, description: d.description, icon: d.icon || "Package", sort: d.sort, isActive: d.isActive });
 
   function save(d: Draft) {
     setError(null);
+    if (d.name.trim().length < 2) return setError("Give the category a name");
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(d.id) || d.id.length < 2) return setError("Web address: use lowercase letters and numbers joined by single dashes");
     if (d.isNew && categories.some((c) => c.id === d.id)) return setError("That web address is taken by another category");
+    if (categories.some((c) => c.id !== d.id && c.name.trim().toLowerCase() === d.name.trim().toLowerCase())) return setError("Another category already has this name");
+    if (d.icon && !/^[A-Z][A-Za-z0-9]*$/.test(d.icon)) return setError("Icon: use a Lucide icon name like Bot or Palette");
     start(async () => {
       const res = await saveStoreCategory(payload(d));
       if (!res.ok) {
@@ -67,6 +73,7 @@ export function StoreCategoryEditor({ categories }: { categories: AdminStoreCate
         return;
       }
       toast.success(c.isActive ? `${c.name} hidden` : `${c.name} showing`);
+      setHiding(null);
       router.refresh();
     });
   }
@@ -115,7 +122,18 @@ export function StoreCategoryEditor({ categories }: { categories: AdminStoreCate
           />
         </Field>
         <Field label="Web address" htmlFor="sc-id" hint={draft.isNew ? "Lowercase letters, numbers and dashes. Can't be changed later." : "Fixed once created."}>
-          <Input id="sc-id" required minLength={2} maxLength={80} readOnly={!draft.isNew} value={draft.id} onChange={(e) => set("id", e.target.value.toLowerCase())} />
+          <Input
+            id="sc-id"
+            required
+            minLength={2}
+            maxLength={80}
+            readOnly={!draft.isNew}
+            autoCapitalize="none"
+            spellCheck={false}
+            value={draft.id}
+            onChange={(e) => set("id", e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-"))}
+            className={draft.isNew ? undefined : "bg-bg text-muted"}
+          />
         </Field>
         <Field label="Short description" htmlFor="sc-desc" hint="Optional, up to 200 characters.">
           <Textarea id="sc-desc" rows={2} maxLength={200} value={draft.description} onChange={(e) => set("description", e.target.value)} />
@@ -182,7 +200,7 @@ export function StoreCategoryEditor({ categories }: { categories: AdminStoreCate
                 </span>
               </span>
               <span className="flex gap-2">
-                <button type="button" disabled={pending} onClick={() => toggle(c)} className={buttonClass("secondary", "sm")}>
+                <button type="button" disabled={pending} onClick={() => (c.isActive && c.productCount > 0 ? setHiding(c) : toggle(c))} className={buttonClass("secondary", "sm")}>
                   {c.isActive ? "Hide" : "Show"}
                 </button>
                 <button type="button" disabled={pending} onClick={() => setDraft(toDraft(c))} className={buttonClass("secondary", "sm")}>
@@ -193,6 +211,25 @@ export function StoreCategoryEditor({ categories }: { categories: AdminStoreCate
           ))}
         </ul>
       )}
+
+      <AdminDialog
+        open={!!hiding}
+        onClose={() => !pending && setHiding(null)}
+        busy={pending}
+        tone="accent"
+        icon={<EyeOff className="h-5 w-5" />}
+        title={`Hide ${hiding?.name ?? "category"}?`}
+        description={`Its chip leaves the store, and the ${hiding?.productCount ?? 0} live ${hiding?.productCount === 1 ? "product" : "products"} in it ${hiding?.productCount === 1 ? "goes" : "go"} off sale with it: households can't find or buy them until you show the category again. Nothing is deleted.`}
+      >
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" disabled={pending} onClick={() => setHiding(null)} className={buttonClass("secondary", "md")}>
+            Keep showing
+          </button>
+          <button type="button" disabled={pending} aria-busy={pending} onClick={() => hiding && toggle(hiding)} className={buttonClass("primary", "md")}>
+            {pending ? "Hiding…" : "Hide category"}
+          </button>
+        </div>
+      </AdminDialog>
     </div>
   );
 }

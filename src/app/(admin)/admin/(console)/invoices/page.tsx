@@ -1,213 +1,84 @@
-import Link from "next/link";
+import { redirect } from "next/navigation";
 import { formatINR } from "@/core/money";
+import { listHref, parsePage, pick } from "@/core/admin-lists";
 import { getAdminInvoices, getAdminInvoicePeriods } from "@/features/invoices/queries";
+import { getAdminVendorOptions } from "@/features/admin/ops-queries";
+import { periodLabel } from "@/features/admin/format";
 import { AdminInvoicesTable } from "@/features/invoices/components/admin-invoices-table";
 import { AdminPagination } from "@/features/admin/components/admin-pagination";
-import { FileText, CheckCircle2, AlertCircle, CalendarDays, Search } from "lucide-react";
+import { AdminEmpty, AdminFilterBar, AdminPage, AdminPageHeader, AdminPills, FilterSearch, FilterSelect } from "@/features/admin/components/admin-ui";
 
 export const metadata = { title: "Invoices" };
 
-const STATUS_FILTERS = [
-  { v: "", label: "All statuses" },
-  { v: "generated", label: "Generated" },
-  { v: "sent", label: "Sent" },
-  { v: "paid", label: "Paid" },
-  { v: "partially_paid", label: "Partial" },
+const STATUSES = ["generated", "sent", "partially_paid", "paid"] as const;
+const STATUS_TABS = [
+  { v: "", t: "All" },
+  { v: "generated", t: "Generated" },
+  { v: "sent", t: "Sent" },
+  { v: "partially_paid", t: "Part paid" },
+  { v: "paid", t: "Paid" },
 ];
-
-/** Builds an invoices URL, keeping only the filters that are set. */
-function invoicesHref(filters: { period?: string; status?: string; q?: string }) {
-  const params = new URLSearchParams();
-  if (filters.period) params.set("period", filters.period);
-  if (filters.status) params.set("status", filters.status);
-  if (filters.q) params.set("q", filters.q);
-  const qs = params.toString();
-  return qs ? `/admin/invoices?${qs}` : "/admin/invoices";
-}
 
 export default async function AdminInvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    period?: string;
-    status?: string;
-    q?: string;
-    page?: string;
-  }>;
+  searchParams: Promise<{ period?: string; status?: string; vendor?: string; q?: string; page?: string }>;
 }) {
-  const { period: rawPeriod, status: rawStatus, q, page } = await searchParams;
-  const period = rawPeriod && /^\d{4}-(0[1-9]|1[0-2])$/.test(rawPeriod) ? rawPeriod : undefined;
-  const status = STATUS_FILTERS.some((f) => f.v === rawStatus) ? rawStatus : "";
-  const currentPage = Math.max(1, parseInt(page ?? "1", 10) || 1);
+  const sp = await searchParams;
+  const status = pick(sp.status, STATUSES);
+  const q = (sp.q ?? "").trim().slice(0, 80);
+  const page = parsePage(sp.page);
 
-  const [invoicesData, periods] = await Promise.all([
-    getAdminInvoices({
-      period: period || undefined,
-      status: status || undefined,
-      q: q || undefined,
-      page: currentPage,
-      limit: 25,
-    }),
-    getAdminInvoicePeriods(),
-  ]);
+  const [periods, vendors] = await Promise.all([getAdminInvoicePeriods(), getAdminVendorOptions()]);
+  const period = sp.period && periods.includes(sp.period) ? sp.period : "";
+  const vendor = vendors.some((v) => v.id === sp.vendor) ? sp.vendor! : "";
 
-  const collectionRate =
-    invoicesData.stats.chargesPaise > 0
-      ? Math.round((invoicesData.stats.paymentsPaise / invoicesData.stats.chargesPaise) * 100)
-      : 0;
+  const data = await getAdminInvoices({ period: period || undefined, status: status || undefined, vendorId: vendor || undefined, q: q || undefined, page, limit: 25 });
+  const filters = { status, period, vendor, q };
+  if (page > data.totalPages) redirect(listHref("/admin/invoices", { ...filters, page: data.totalPages }));
+  const filtered = Boolean(period || vendor || q);
+
+  const { chargesPaise, paymentsPaise, closingPaise } = data.stats;
+  const collected = chargesPaise > 0 ? `${Math.min(100, Math.round((paymentsPaise / chargesPaise) * 100))}% of charges collected` : "Nothing charged in this view";
+  const scope = filtered || status ? "In this view" : "All invoices";
 
   return (
-    <div className="space-y-6 p-4 sm:p-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">Invoices &amp; Billing</h1>
-          <p className="mt-1 text-sm text-muted">
-            Monthly statements, itemized ledgers, and household settlements across all merchants.
-          </p>
-        </div>
-      </div>
+    <AdminPage>
+      <AdminPageHeader title="Invoices" description="Monthly statements each store raises for its households. Totals below follow the filters you set." />
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-card border border-line bg-surface p-4">
-          <div className="flex items-center justify-between text-muted">
-            <span className="text-xs font-semibold uppercase tracking-wider">Total invoiced</span>
-            <FileText className="h-4 w-4" aria-hidden="true" />
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "Invoices", value: String(data.total), sub: scope },
+          { label: "Charged", value: formatINR(chargesPaise), sub: scope },
+          { label: "Collected", value: formatINR(paymentsPaise), sub: collected },
+          { label: "Outstanding", value: formatINR(closingPaise), sub: "Closing balance due from households" },
+        ].map((k) => (
+          <div key={k.label} className="rounded-card border border-line bg-surface p-4">
+            <dt className="text-xs font-medium text-muted">{k.label}</dt>
+            <dd className="mt-1 text-xl font-bold tabular-nums text-ink sm:text-2xl">{k.value}</dd>
+            <dd className="mt-0.5 text-xs text-muted">{k.sub}</dd>
           </div>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-ink">
-            {formatINR(invoicesData.stats.chargesPaise)}
-          </p>
-          <p className="mt-0.5 text-xs text-muted">{invoicesData.total} total statements</p>
-        </div>
+        ))}
+      </dl>
 
-        <div className="rounded-card border border-line bg-surface p-4">
-          <div className="flex items-center justify-between text-muted">
-            <span className="text-xs uppercase tracking-wider font-semibold text-good">Collected</span>
-            <CheckCircle2 className="h-4 w-4 text-good" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-good">
-            {formatINR(invoicesData.stats.paymentsPaise)}
-          </p>
-          <p className="mt-0.5 text-xs text-muted">{collectionRate}% collection rate</p>
-        </div>
+      <AdminPills label="Filter by status" items={STATUS_TABS.map((f) => ({ href: listHref("/admin/invoices", { ...filters, status: f.v }), text: f.t, active: status === f.v }))} />
 
-        <div className="rounded-card border border-line bg-surface p-4">
-          <div className="flex items-center justify-between text-muted">
-            <span className="text-xs uppercase tracking-wider font-semibold text-bad">Outstanding</span>
-            <AlertCircle className="h-4 w-4 text-bad" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-bad">
-            {formatINR(invoicesData.stats.closingPaise)}
-          </p>
-          <p className="mt-0.5 text-xs text-muted">Due from households</p>
-        </div>
+      <AdminFilterBar action="/admin/invoices" hidden={{ status }} clearHref={listHref("/admin/invoices", { status })} filtered={filtered}>
+        <FilterSearch defaultValue={q} placeholder="Invoice number, household, phone, store" label="Search invoices" />
+        <FilterSelect name="period" label="Month" defaultValue={period} options={[{ value: "", label: "All months" }, ...periods.map((p) => ({ value: p, label: periodLabel(p) }))]} />
+        <FilterSelect name="vendor" label="Store" defaultValue={vendor} options={[{ value: "", label: "All stores" }, ...vendors.map((v) => ({ value: v.id, label: v.name }))]} />
+      </AdminFilterBar>
 
-        <div className="rounded-card border border-line bg-surface p-4">
-          <div className="flex items-center justify-between text-muted">
-            <span className="text-xs font-semibold uppercase tracking-wider">Billing months</span>
-            <CalendarDays className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-ink">
-            {periods.length}
-          </p>
-          <p className="mt-0.5 text-xs text-muted">Months with statements</p>
-        </div>
-      </div>
-
-      {/* Filter and Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <form className="relative min-w-[240px] max-w-sm flex-1" role="search">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
-          <input
-            name="q"
-            defaultValue={q ?? ""}
-            placeholder="Search invoice #, customer, store…"
-            aria-label="Search invoices"
-            className="h-10 w-full rounded-control border border-line bg-surface pl-9 pr-3 text-xs placeholder:text-muted focus:border-ink"
-          />
-          {period && <input type="hidden" name="period" value={period} />}
-          {status && <input type="hidden" name="status" value={status} />}
-        </form>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Period selector */}
-          <nav aria-label="Filter by month" className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
-            <Link
-              href={invoicesHref({ status, q })}
-              aria-current={!period ? "page" : undefined}
-              className={
-                "shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition " +
-                (!period
-                  ? "border-ink bg-ink text-white"
-                  : "border-line bg-surface text-muted hover:border-ink/40 hover:text-ink")
-              }
-            >
-              All months
-            </Link>
-            {periods.map((p) => {
-              const active = period === p;
-              return (
-                <Link
-                  key={p}
-                  href={invoicesHref({ period: p, status, q })}
-                  aria-current={active ? "page" : undefined}
-                  className={
-                    "shrink-0 rounded-full border px-3 py-1 text-xs font-semibold font-mono transition " +
-                    (active
-                      ? "border-ink bg-ink text-white"
-                      : "border-line bg-surface text-muted hover:border-ink/40 hover:text-ink")
-                  }
-                >
-                  {p}
-                </Link>
-              );
-            })}
-          </nav>
-
-          {/* Status selector */}
-          <nav aria-label="Filter by status" className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
-            {STATUS_FILTERS.map((f) => {
-              const active = status === f.v;
-              return (
-                <Link
-                  key={f.label}
-                  href={invoicesHref({ period, status: f.v, q })}
-                  aria-current={active ? "page" : undefined}
-                  className={
-                    "shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition " +
-                    (active
-                      ? "border-accent bg-accent text-white"
-                      : "border-line bg-surface text-muted hover:border-ink/40 hover:text-ink")
-                  }
-                >
-                  {f.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-      </div>
-
-      {/* Invoices List / Table */}
-      {invoicesData.rows.length === 0 ? (
-        <div className="rounded-card border border-dashed border-line bg-surface p-12 text-center">
-          <p className="font-semibold text-ink">No invoices found</p>
-          <p className="mt-1 text-xs text-muted">
-            Try adjusting your search query, period, or status filters.
-          </p>
-        </div>
+      {data.rows.length === 0 ? (
+        <AdminEmpty
+          title={filtered || status ? "No invoices match these filters" : "No invoices yet"}
+          hint={filtered || status ? "Try another month, store or status, or clear the filters." : "Stores raise invoices at month end for households on a monthly bill."}
+        />
       ) : (
-        <AdminInvoicesTable rows={invoicesData.rows} />
+        <AdminInvoicesTable rows={data.rows} />
       )}
 
-      {/* Pagination */}
-      <AdminPagination
-        page={invoicesData.page}
-        totalPages={invoicesData.totalPages}
-        totalItems={invoicesData.total}
-        limit={invoicesData.limit}
-      />
-    </div>
+      <AdminPagination page={data.page} totalPages={data.totalPages} totalItems={data.total} limit={data.limit} />
+    </AdminPage>
   );
 }

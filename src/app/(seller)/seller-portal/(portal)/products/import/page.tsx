@@ -1,7 +1,7 @@
 import { PRODUCT_CSV_HEADERS, STORE_IMPORT_MAX_ROWS } from "@/features/store/csv";
 import { requireSeller } from "@/features/store/seller-auth";
 import { getAdminStoreCategories } from "@/features/store/queries";
-import { BulkStockTool, ExportProductsButton, ProductImportTool } from "@/features/store/seller-components/csv-tools";
+import { BulkStockTool, ExportProductsButton, ImportTemplateButton, ProductImportTool } from "@/features/store/seller-components/csv-tools";
 import { PAGE, PageHeader, Panel } from "@/features/store/seller-components/seller-ui";
 
 export const metadata = { title: "Import products" };
@@ -9,14 +9,43 @@ export const metadata = { title: "Import products" };
 export default async function SellerProductImportPage() {
   await requireSeller();
   const categories = await getAdminStoreCategories();
+  // One example row for the blank template, in a real category so it passes the check as is.
+  const sample: Record<string, string> = {
+    sku: "RS-EXAMPLE-001",
+    name: "Example robot kit (replace this row)",
+    category: categories.find((c) => c.isActive)?.id ?? categories[0]?.id ?? "",
+    price: "899",
+    mrp: "1199",
+    stock: "10",
+    low_stock_at: "5",
+    gst_bps: "1800",
+    age_min: "8",
+    age_max: "12",
+    brand: "",
+    tagline: "Build a robot that follows a line",
+    description: "",
+    skills: "STEM | Problem solving",
+    box_contents: "1 chassis | 2 motors | Instruction booklet",
+    safety_notes: "Small parts. Not for children under 3.",
+    weight_grams: "450",
+    images: "",
+    featured: "no",
+    active: "no",
+    slug: "",
+  };
 
   return (
     <div className={PAGE}>
       <PageHeader
         back={{ href: "/seller-portal/products", label: "Products" }}
         title="Import and bulk stock"
-        description="Work on many products at once in a spreadsheet. Export first to get a file in the right shape, edit it, then import it here."
-        actions={<ExportProductsButton />}
+        description="Work on many products at once in a spreadsheet. Export the catalogue (or take the blank template), edit it, then check and import it here."
+        actions={
+          <>
+            <ImportTemplateButton headers={PRODUCT_CSV_HEADERS} sample={sample} />
+            <ExportProductsButton />
+          </>
+        }
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -40,6 +69,8 @@ export default async function SellerProductImportPage() {
               <li>Type - or none to clear MRP, max age or weight.</li>
               <li>Featured and active take yes or no.</li>
               <li>Rows with a problem are skipped and listed. The good rows are still saved.</li>
+              <li>Importing the same file again changes nothing new: rows are matched by SKU.</li>
+              <li>An archived product with a matching SKU is updated but stays archived.</li>
             </ul>
           </Panel>
           <Panel id="cols-h" title="Columns" note="Any order. Only sku is required." padded>

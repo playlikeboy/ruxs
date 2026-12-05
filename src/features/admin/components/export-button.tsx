@@ -1,8 +1,33 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Download, FileSpreadsheet, FileText, Printer } from "lucide-react";
 import { toast } from "sonner";
+import { ExportCsvLink, exportCsvHref } from "@/components/ui/export-csv-link";
+
+/**
+ * "Export CSV" for an admin list: the whole filtered list, made on the server
+ * by /admin/export/<resource>. The filters come from the page's own URL, so
+ * the file matches what the operator is looking at, across every page.
+ * Pass `filters` instead when the list is not filtered through the URL.
+ */
+export function AdminExportCsvLink({
+  resource,
+  count,
+  label,
+  filters,
+  className,
+}: {
+  resource: string;
+  count?: number;
+  label?: string;
+  filters?: Record<string, string | number | boolean | null | undefined>;
+  className?: string;
+}) {
+  const searchParams = useSearchParams();
+  return <ExportCsvLink href={exportCsvHref(`/admin/export/${resource}`, filters ?? searchParams)} count={count} label={label} className={className} />;
+}
 
 /** Text a spreadsheet would run as a formula (CSV/formula injection). Numbers are left alone. */
 const FORMULA_START = /^[=+\-@\t\r]/;
@@ -18,6 +43,10 @@ export interface ExportData {
   rows: (string | number | boolean | null | undefined)[][];
 }
 
+/**
+ * Exports rows the browser already holds (a report on screen, not a paged
+ * list). Lists use AdminExportCsvLink: the server sends every matching row.
+ */
 export function ExportButton({
   filename,
   title = "Export",

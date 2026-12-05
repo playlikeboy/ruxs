@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { AppIcon, UiIcon } from "@/components/ui/app-icon";
-import { ArrowRight } from "lucide-react";
-import { ButtonLink } from "@/components/ui/button";
+import { ArrowRight, Download } from "lucide-react";
+import { ButtonLink, buttonClass } from "@/components/ui/button";
 import {
   breadcrumbsJsonLd,
   buildMetadata,
@@ -21,6 +22,15 @@ export const metadata = buildMetadata({
     "RUXs helps families find kids' classes, workshops and learning kits, shop the RUXs Store, and set up everyday local services such as tiffin, water and milk, while giving independent merchants their own operations portal.",
   path: "/about",
 });
+
+// The Android app is built from mobile/ (see mobile/README.md). Update these with every release.
+const androidApp = {
+  href: "/downloads/ruxs-android.apk",
+  fileName: "ruxs-android-1.0.0.apk",
+  version: "1.0.0",
+  size: "1 MB",
+  minAndroid: "Android 8.0",
+};
 
 const principles = [
   {
@@ -173,6 +183,43 @@ export default function AboutPage() {
               <VideoFilm film={merchantGuide} />
               <h3 className="mt-3 text-base font-semibold text-ink">For businesses: getting started</h3>
               <p className="mt-1 text-sm leading-6 text-muted">Apply, set up your storefront and menu, and run orders, plans and bills from the merchant panel.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="get-the-app" aria-labelledby="get-the-app-title" className="scroll-mt-20 border-b border-line">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+          <h2 id="get-the-app-title" className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">Get the app</h2>
+          <p className="mt-3 max-w-2xl text-sm leading-7 text-muted sm:text-base">
+            RUXs for Android opens the same classes, kits, orders and plans you see on ruxs.in, from an icon on your phone. It needs an internet connection.
+          </p>
+          <div className="mt-9 grid gap-10 md:grid-cols-2 md:gap-14">
+            <div>
+              <a href={androidApp.href} download={androidApp.fileName} className={buttonClass("primary", "lg", "px-6")}>
+                <Download className="h-4 w-4" aria-hidden="true" /> Download for Android
+              </a>
+              <p className="mt-3 text-sm leading-6 text-muted">
+                Version {androidApp.version} · APK, about {androidApp.size} · {androidApp.minAndroid} or newer
+              </p>
+              <p className="mt-1 text-sm leading-6 text-muted">Coming soon on Google Play.</p>
+              <h3 className="mt-8 text-base font-semibold text-ink">How to install</h3>
+              <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm leading-6 text-muted">
+                <li>Tap <strong className="font-semibold text-ink">Download for Android</strong>, then open the file when the download finishes.</li>
+                <li>If your phone asks, allow your browser to install apps, then go back. Your phone may offer to scan the app first.</li>
+                <li>Tap <strong className="font-semibold text-ink">Install</strong>, open RUXs and sign in.</li>
+              </ol>
+            </div>
+            <div>
+              <h3 className="text-base font-semibold text-ink">Or install from your browser</h3>
+              <p className="mt-2 text-sm leading-6 text-muted">No download needed. This also works on iPhone and iPad.</p>
+              <ul className="mt-3 space-y-2 text-sm leading-6 text-muted">
+                <li><strong className="font-semibold text-ink">Chrome on Android:</strong> open ruxs.in, tap the menu (⋮), then <strong className="font-semibold text-ink">Install app</strong> or <strong className="font-semibold text-ink">Add to Home screen</strong>.</li>
+                <li><strong className="font-semibold text-ink">Safari on iPhone or iPad:</strong> open ruxs.in, tap Share, then <strong className="font-semibold text-ink">Add to Home Screen</strong>.</li>
+              </ul>
+              <p className="mt-4 text-sm leading-6 text-muted">
+                Need help? <Link href="/contact" className="font-semibold text-accent underline-offset-4 hover:underline">Contact us</Link>.
+              </p>
             </div>
           </div>
         </div>

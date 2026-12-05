@@ -56,14 +56,14 @@ export function VendorTypePicker({ categories, onPick }: { categories: OnboardCa
           }}
           placeholder="Search: tiffin, dance, physio, kits…"
           aria-label="Search business types"
-          className="h-11 w-full rounded-[10px] border border-line bg-surface pl-9 pr-9 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent [&::-webkit-search-cancel-button]:hidden"
+          className="h-11 w-full rounded-[10px] border border-line bg-surface pl-9 pr-11 text-base text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
           <button
             type="button"
             onClick={() => setQuery("")}
             aria-label="Clear search"
-            className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:text-ink"
+            className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

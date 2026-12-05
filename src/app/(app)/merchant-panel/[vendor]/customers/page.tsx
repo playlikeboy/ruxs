@@ -1,4 +1,5 @@
 import { requireVendorModule } from "@/lib/auth/session";
+import { ExportCsvLink } from "@/components/ui/export-csv-link";
 import { Plus } from "lucide-react";
 import { getCustomersForVendor } from "@/features/customers/queries";
 import { CustomerListView } from "@/features/customers/components/customer-list-view";
@@ -25,9 +26,12 @@ export default async function CustomersPage({
         title="Customers"
         description="Households, khata balances and delivery addresses."
         action={
-          <ButtonLink href={newHref} size="sm">
-            <Plus className="h-4 w-4" aria-hidden="true" /> Add or import
-          </ButtonLink>
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportCsvLink size="sm" href={`/merchant-panel/${slug}/export/customers`} count={custList.length} />
+            <ButtonLink href={newHref} size="sm">
+              <Plus className="h-4 w-4" aria-hidden="true" /> Add or import
+            </ButtonLink>
+          </div>
         }
       />
 

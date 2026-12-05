@@ -4,7 +4,7 @@ import tsPlugin from "@typescript-eslint/eslint-plugin";
 const config = [
   ...nextConfig,
   {
-    ignores: [".next/", ".open-next/", "node_modules/", "cloudflare-env.d.ts"],
+    ignores: [".next/", ".open-next/", "node_modules/", "cloudflare-env.d.ts", "mobile/", ".qa/"],
   },
   {
     // Dead imports and variables fail the lint, so unused code doesn't pile up.

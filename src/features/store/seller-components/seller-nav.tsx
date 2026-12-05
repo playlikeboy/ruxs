@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Boxes,
+  ChartColumn,
   History,
   LayoutDashboard,
   LayoutList,
@@ -32,6 +34,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: "Selling",
     items: [
       { href: "/seller-portal", label: "Dashboard", icon: LayoutDashboard, exact: true },
+      { href: "/seller-portal/analytics", label: "Analytics", icon: ChartColumn },
       { href: "/seller-portal/orders", label: "Orders", icon: PackageCheck },
       { href: "/seller-portal/returns", label: "Returns", icon: Undo2 },
       { href: "/seller-portal/customers", label: "Customers", icon: Users },
@@ -121,8 +124,17 @@ export function SellerSidebarNav({ badges }: { badges: Record<string, number> })
 /** Phone and tablet: one horizontally scrolling row of sections. */
 export function SellerTabs({ badges }: { badges: Record<string, number> }) {
   const isActive = useActive();
+  const pathname = usePathname();
+  const ref = useRef<HTMLElement>(null);
+  // Fifteen tabs do not fit a phone: bring the current one into view so it is never off-screen.
+  useEffect(() => {
+    const nav = ref.current;
+    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !current) return;
+    nav.scrollTo({ left: current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2, behavior: "auto" });
+  }, [pathname]);
   return (
-    <nav aria-label="Seller portal sections" className="-mb-px flex gap-1 overflow-x-auto px-3 [scrollbar-width:none]">
+    <nav ref={ref} aria-label="Seller portal sections" className="relative -mb-px flex gap-1 overflow-x-auto px-3 [scrollbar-width:none]">
       {ALL_ITEMS.map((t) => {
         const active = isActive(t);
         const badge = badges[t.href] ?? 0;

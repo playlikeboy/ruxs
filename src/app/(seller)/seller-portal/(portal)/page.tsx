@@ -4,9 +4,11 @@ import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { formatINR } from "@/core/money";
 import { STORE_ORDER_STATUSES } from "@/core/store";
+import { waitLabel } from "@/core/store-ops";
 import { requireSeller } from "@/features/store/seller-auth";
 import { getAdminStoreOverview } from "@/features/store/queries";
 import { getAdminStoreAnalytics, getStorePendingCounts } from "@/features/store/admin-queries";
+import { getSellerWorkQueue } from "@/features/store/seller-orders";
 import { RevenueChart, ShareBar } from "@/features/store/seller-components/revenue-chart";
 import { PAGE, PageHeader, Panel, panelLink, rowLink } from "@/features/store/seller-components/seller-ui";
 import { StockBadge, StorePaymentBadge, StoreStatusBadge, istDateTime, orderStatusText } from "@/features/store/seller-components/store-labels";
@@ -17,15 +19,39 @@ const BASE = "/seller-portal";
 
 export default async function SellerDashboardPage() {
   await requireSeller();
-  const [o, a, pending] = await Promise.all([getAdminStoreOverview(), getAdminStoreAnalytics(), getStorePendingCounts()]);
+  const [o, a, pending, w] = await Promise.all([getAdminStoreOverview(), getAdminStoreAnalytics(), getStorePendingCounts(), getSellerWorkQueue()]);
 
-  const todo = [
-    { n: pending.toPack, one: "new order to pack", many: "new orders to pack", href: `${BASE}/orders?status=placed` },
-    { n: pending.toForward, one: "order not forwarded to a partner", many: "orders not forwarded to a partner", href: `${BASE}/orders?status=to_forward` },
-    { n: pending.refundDue, one: "refund to send", many: "refunds to send", href: `${BASE}/orders?status=refund_due` },
-    { n: pending.returns, one: "return in progress", many: "returns in progress", href: `${BASE}/returns?status=all` },
-    { n: pending.reviews, one: "review to check", many: "reviews to check", href: `${BASE}/reviews` },
+  const ORDERS = `${BASE}/orders`;
+  const waited = (hours: number | null) => (hours == null ? null : `Oldest has waited ${waitLabel(hours)}.`);
+  const n = (count: number, one: string, many: string) => `${count === 1 ? one : many}`;
+  // Most urgent first. A row only shows when there is something to do.
+  const todo: { n: number; text: string; detail: string | null; href: string; urgent?: boolean }[] = [
+    {
+      n: w.late,
+      text: n(w.late, "open order is late", "open orders are late"),
+      detail: `Not dispatched within ${w.dispatchDays} ${w.dispatchDays === 1 ? "day" : "days"}, or past the delivery estimate.`,
+      href: `${ORDERS}?late=1&sort=oldest`,
+      urgent: true,
+    },
+    { n: w.toPack.orders, text: n(w.toPack.orders, "new order to pack", "new orders to pack"), detail: waited(w.toPack.oldestHours), href: `${ORDERS}?status=placed&sort=oldest` },
+    { n: w.toDispatch.orders, text: n(w.toDispatch.orders, "packed order to send out", "packed orders to send out"), detail: waited(w.toDispatch.oldestHours), href: `${ORDERS}?status=packed&sort=oldest` },
+    { n: w.toForward, text: n(w.toForward, "order not forwarded to a partner", "orders not forwarded to a partner"), detail: null, href: `${ORDERS}?status=to_forward&sort=oldest` },
+    {
+      n: w.outForDelivery,
+      text: n(w.outForDelivery, "order out for delivery", "orders out for delivery"),
+      detail: w.codOut.orders > 0 ? `${formatINR(w.codOut.paise)} in cash to collect on ${w.codOut.orders} of them.` : "All prepaid: no cash to collect.",
+      href: `${ORDERS}?status=out_for_delivery&sort=oldest`,
+    },
+    { n: w.refundDue.orders, text: n(w.refundDue.orders, "refund to send", "refunds to send"), detail: `${formatINR(w.refundDue.paise)} owed to households.`, href: `${ORDERS}?status=refund_due`, urgent: true },
+    { n: w.returns.requested, text: n(w.returns.requested, "return request to decide", "return requests to decide"), detail: null, href: `${BASE}/returns?status=requested` },
+    { n: w.returns.received, text: n(w.returns.received, "returned parcel to refund", "returned parcels to refund"), detail: null, href: `${BASE}/returns?status=received` },
+    { n: w.returns.approved, text: n(w.returns.approved, "approved return waiting for its parcel", "approved returns waiting for their parcels"), detail: null, href: `${BASE}/returns?status=approved` },
+    { n: o.outOfStockCount, text: n(o.outOfStockCount, "live product out of stock", "live products out of stock"), detail: null, href: `${BASE}/inventory` },
+    { n: pending.reviews, text: n(pending.reviews, "review to check", "reviews to check"), detail: null, href: `${BASE}/reviews` },
   ].filter((t) => t.n > 0);
+
+  const last7 = a.revenueByDay.slice(-7);
+  const week = { orders: last7.reduce((sum, d) => sum + d.orders, 0), paise: last7.reduce((sum, d) => sum + d.revenuePaise, 0) };
 
   const statusTotal = STORE_ORDER_STATUSES.reduce((n, s) => n + a.ordersByStatus[s], 0);
   const pay = a.paymentSplit;
@@ -37,7 +63,7 @@ export default async function SellerDashboardPage() {
     <div className={PAGE}>
       <PageHeader
         title="Dashboard"
-        description="RUXs Store sales, stock and the work waiting for the team. Sales count booked orders: placed, packed, out for delivery or delivered."
+        description="The work waiting for the team first, then sales and stock. Sales count booked orders: placed, packed, out for delivery or delivered."
         meta={
           <>
             <Badge tone={o.settings.isOpen ? "good" : "bad"}>{o.settings.isOpen ? "Store open" : "Store closed"}</Badge>
@@ -54,16 +80,19 @@ export default async function SellerDashboardPage() {
         }
       />
 
-      <Panel id="todo-h" title="Needs attention">
+      <Panel id="todo-h" title="To do now" note="Most urgent first. Each row opens the list that clears it.">
         {todo.length === 0 ? (
           <p className="px-4 py-5 text-sm text-muted">Nothing is waiting. New orders, returns and reviews show up here.</p>
         ) : (
           <ul className="divide-y divide-line">
             {todo.map((t) => (
-              <li key={t.href}>
+              <li key={t.href + t.text}>
                 <Link href={t.href} className={`flex min-h-12 items-center justify-between gap-3 px-4 py-2.5 text-sm ${rowLink}`}>
-                  <span className="text-ink">
-                    <span className="font-semibold tabular-nums">{t.n}</span> {t.n === 1 ? t.one : t.many}
+                  <span className="min-w-0">
+                    <span className={"block " + (t.urgent ? "text-bad" : "text-ink")}>
+                      <span className="font-semibold tabular-nums">{t.n}</span> {t.text}
+                    </span>
+                    {t.detail && <span className="block text-xs tabular-nums text-muted">{t.detail}</span>}
                   </span>
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
                 </Link>
@@ -71,19 +100,25 @@ export default async function SellerDashboardPage() {
             ))}
           </ul>
         )}
+        {w.codOpen.orders > 0 && (
+          <p className="border-t border-line px-4 py-3 text-xs tabular-nums text-muted">
+            Cash on delivery still to come in: <span className="font-semibold text-ink">{formatINR(w.codOpen.paise)}</span> across {w.codOpen.orders} open {w.codOpen.orders === 1 ? "order" : "orders"} (new, packed and out for delivery).
+          </p>
+        )}
       </Panel>
 
-      <Panel id="sales-h" title="Sales, last 30 days" note="India time. Today is the last bar.">
+      <Panel id="sales-h" title="Sales" note="Booked orders, India time. Today is the last bar." action={<Link href={`${BASE}/orders?status=all`} className={panelLink}>All orders</Link>}>
         <dl className="grid grid-cols-2 divide-line border-b border-line sm:grid-cols-4 sm:divide-x">
           {[
-            { k: "Sales", v: formatINR(a.totals.revenuePaise) },
-            { k: "Orders", v: String(a.totals.orders) },
-            { k: "Average order", v: formatINR(a.totals.averageOrderPaise) },
-            { k: "Coupon discounts", v: formatINR(a.totals.discountPaise) },
+            { k: "Today", v: formatINR(w.today.paise), sub: `${w.today.orders} ${w.today.orders === 1 ? "order" : "orders"}` },
+            { k: "Last 7 days", v: formatINR(week.paise), sub: `${week.orders} ${week.orders === 1 ? "order" : "orders"}` },
+            { k: "Last 30 days", v: formatINR(a.totals.revenuePaise), sub: `${a.totals.orders} ${a.totals.orders === 1 ? "order" : "orders"}` },
+            { k: "Average order, 30 days", v: formatINR(a.totals.averageOrderPaise), sub: a.totals.discountPaise > 0 ? `${formatINR(a.totals.discountPaise)} in coupon discounts` : "No coupon discounts" },
           ].map((s) => (
             <div key={s.k} className="px-4 py-3">
               <dt className="text-xs font-medium text-muted">{s.k}</dt>
               <dd className="text-lg font-semibold tabular-nums text-ink">{s.v}</dd>
+              <dd className="text-xs tabular-nums text-muted">{s.sub}</dd>
             </div>
           ))}
         </dl>
@@ -256,7 +291,7 @@ export default async function SellerDashboardPage() {
             {o.recentOrders.map((r) => (
               <li key={r.id}>
                 <Link href={`${BASE}/orders/${r.id}`} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 ${rowLink}`}>
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 basis-full sm:flex-1 sm:basis-0">
                     <span className="block text-sm font-semibold tabular-nums text-ink">{r.orderNumber}</span>
                     <span className="block truncate text-xs text-muted">
                       {r.customerName} · {istDateTime(r.createdAt)}
@@ -264,7 +299,7 @@ export default async function SellerDashboardPage() {
                   </span>
                   <StoreStatusBadge status={r.status} />
                   <StorePaymentBadge status={r.paymentStatus} mode={r.paymentMode} />
-                  <span className="w-20 text-right text-sm font-semibold tabular-nums text-ink">{formatINR(r.totalPaise)}</span>
+                  <span className="ml-auto w-20 text-right text-sm font-semibold tabular-nums text-ink">{formatINR(r.totalPaise)}</span>
                 </Link>
               </li>
             ))}

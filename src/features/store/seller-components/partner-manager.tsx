@@ -6,6 +6,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { Field, Input, Textarea, Toggle } from "@/components/ui/field";
+import { isValidPinPrefix } from "@/core/store";
 import { AdminDialog } from "@/features/admin/components/admin-dialog";
 import { deleteStorePartner, saveStorePartner } from "../admin-actions";
 import type { AdminFulfilmentPartner } from "../types";
@@ -66,8 +67,17 @@ export function PartnerManager({ partners }: { partners: AdminFulfilmentPartner[
   if (draft) {
     return (
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
+          if (draft.name.trim().length < 2) return setError("Enter the company name");
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(draft.email.trim())) return setError("Enter the email address orders should be sent to");
+          const digits = draft.phone.replace(/\D/g, "");
+          if (draft.phone.trim() && (digits.length < 10 || digits.length > 13)) return setError("Phone: enter a 10-digit number, or leave it blank");
+          const badPin = parsePinPrefixes(draft.pinPrefixes).find((p) => !isValidPinPrefix(p));
+          if (badPin) return setError(`"${badPin.slice(0, 12)}" is not a PIN prefix. Use 1 to 6 digits, like 834 or 834001.`);
+          const twin = partners.find((p) => p.id !== draft.id && p.email.toLowerCase() === draft.email.trim().toLowerCase());
+          if (twin && !window.confirm(`${twin.name} already uses this email. Save anyway?`)) return;
           run(() => saveStorePartner(toInput(draft)), { success: draft.id ? "Partner saved" : "Partner added", onOk: () => setDraft(null) });
         }}
         className="max-w-2xl space-y-4 rounded-card border border-line bg-surface p-4 sm:p-6"

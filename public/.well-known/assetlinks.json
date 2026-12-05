@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.ruxs.app",
+      "sha256_cert_fingerprints": [
+        "E8:D3:57:93:BE:16:B9:20:4F:CC:F8:2E:66:8F:B0:47:26:33:3B:D5:1E:E4:38:A0:86:25:46:B6:AA:1E:7A:E6"
+      ]
+    }
+  }
+]

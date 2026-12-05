@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CalendarClock, CalendarDays, History, Star, Tent } from "lucide-react";
 import { toast } from "sonner";
@@ -52,6 +53,7 @@ interface EnrollmentRow {
   enrollment: {
     id: string;
     status: string;
+    attendance?: string | null;
     priceSnapshotPaise: number;
     createdAt: Date;
   };
@@ -222,7 +224,11 @@ export function BookingsManager({ initialBookings, initialEnrollments, view }: {
           <CalendarDays className="h-5 w-5" strokeWidth={1.9} />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-ui-body font-semibold text-kids-ink">{service?.title ?? "Class session"}</h3>
+          <h3 className="truncate text-ui-body font-semibold text-kids-ink">
+            <Link href={`/app/kids/bookings/${booking.id}`} className="rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              {service?.title ?? "Class session"}
+            </Link>
+          </h3>
           <p className="mt-1 flex min-w-0 items-center gap-2">
             <span className="shrink-0">
               <Pill tone={classStatusTone(booking.bookingStatus, startDate)}>{guardianStatusLabel(booking.bookingStatus, startDate)}</Pill>
@@ -233,7 +239,7 @@ export function BookingsManager({ initialBookings, initialEnrollments, view }: {
           </p>
           <p className="flex min-w-0 gap-1 text-ui-caption tabular-nums text-kids-muted">
             <span className="min-w-0 truncate">{vendor.name}</span>
-            <span className="shrink-0">· {formatINR(total)} at the class</span>
+            <span className="shrink-0">· {formatINR(total)} {booking.paymentStatus === "refund_due" ? "refund on its way" : booking.paymentStatus === "refunded" ? "refunded" : booking.paymentStatus === "paid" ? "paid" : "at the class"}</span>
             <span className="sr-only">, ref {booking.number}</span>
           </p>
           {(canReview || canCancel) && (
@@ -264,10 +270,16 @@ export function BookingsManager({ initialBookings, initialEnrollments, view }: {
           <Tent className="h-5 w-5" strokeWidth={1.9} />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-ui-body font-semibold text-kids-ink">{workshop.title}</h3>
+          <h3 className="truncate text-ui-body font-semibold text-kids-ink">
+            <Link href={`/app/kids/bookings/seat/${enrollment.id}`} className="rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              {workshop.title}
+            </Link>
+          </h3>
           <p className="mt-1 flex min-w-0 items-center gap-2">
             <span className="shrink-0">
-              <Pill tone={seatStatusTone(enrollment.status)}>{seatStatusLabel(enrollment.status)}</Pill>
+              <Pill tone={enrollment.attendance === "absent" ? "bad" : seatStatusTone(enrollment.status)}>
+                {enrollment.status === "confirmed" && enrollment.attendance ? (enrollment.attendance === "attended" ? "Attended" : "Missed") : seatStatusLabel(enrollment.status)}
+              </Pill>
             </span>
             <span className="min-w-0 truncate text-ui-caption tabular-nums text-kids-muted">
               {child.displayName} · {formatDateRange(workshop.startDate, workshop.endDate)}

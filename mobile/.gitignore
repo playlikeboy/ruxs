@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# Signing material never belongs in the repo (it lives in ~/ruxs-android-keys).
+*.keystore
+*.jks
+keystore.properties

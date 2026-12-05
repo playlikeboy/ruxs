@@ -4,7 +4,7 @@ import Link from "next/link";
 import { formatINR } from "@/core/money";
 import { StatusPill } from "@/features/consumer/components/status-pill";
 import { dayLabelIST } from "@/core/time";
-import { ExportButton, type ExportData } from "@/features/admin/components/export-button";
+import { AdminExportCsvLink } from "@/features/admin/components/export-button";
 
 const timeFmt = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
@@ -39,85 +39,89 @@ interface AdminOrderRow {
   customerName: string;
 }
 
+function paymentText(order: { paymentMode: string; paymentStatus: string }) {
+  if (order.paymentMode === "online") return `Online · ${order.paymentStatus.replaceAll("_", " ")}`;
+  if (order.paymentStatus === "refund_due") return "Refund due";
+  return order.paymentMode === "cod" ? "Pay on delivery" : "Monthly bill";
+}
+
 export function AdminOrdersList({ orders }: { orders: AdminOrderRow[] }) {
-  const getExportData = (): ExportData => {
-    return {
-      headers: [
-        "Order Number",
-        "Date",
-        "Store",
-        "Customer",
-        "Items",
-        "Delivery Date",
-        "Delivery Address",
-        "Payment Mode",
-        "Payment Status",
-        "Order Status",
-        "Total (Rs)",
-      ],
-      rows: orders.map((o) => [
-        o.order.number,
-        timeFmt.format(new Date(o.order.createdAt)),
-        o.vendorName,
-        o.customerName,
-        o.items.map((i) => `${i.qty}x ${i.name}`).join("; "),
-        o.order.deliverOn,
-        o.order.address,
-        o.order.paymentMode,
-        o.order.paymentStatus,
-        o.order.status,
-        (o.order.totalPaise / 100).toFixed(2),
-      ]),
-    };
-  };
 
   return (
     <div className="space-y-3">
       <div className="flex justify-end">
-        <ExportButton
-          filename="ruxs-orders"
-          title="Export this page"
-          getData={getExportData}
-        />
+        <AdminExportCsvLink resource="orders" />
       </div>
 
-      <ul className="grid gap-3 lg:grid-cols-2">
-        {orders.map(({ order, items, vendorName, vendorSlug, customerName }) => (
-          <li key={order.id} className="space-y-3 rounded-2xl border border-line bg-surface p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="font-semibold text-sm">
-                  <Link href={`/merchant-panel/${vendorSlug}/orders`} className="hover:underline text-ink">
-                    {vendorName}
-                  </Link>{" "}
-                  <span aria-hidden="true">→</span>
-                  <span className="sr-only">for</span> <span className="text-ink">{customerName}</span>
-                </p>
-                <p className="text-xs text-muted">
-                  <span className="font-mono">{order.number}</span> · {timeFmt.format(new Date(order.createdAt))} ·{" "}
-                  {order.paymentMode === "online"
-                    ? `Online · ${order.paymentStatus.replaceAll("_", " ")}`
-                    : order.paymentMode === "cod"
-                    ? "Cash on delivery"
-                    : "Monthly bill"}
-                </p>
+      {/* Phone: one card per order, the whole card opens the order. */}
+      <ul className="space-y-2 md:hidden">
+        {orders.map(({ order, items, vendorName, customerName }) => (
+          <li key={order.id}>
+            <Link
+              href={`/admin/orders/${order.id}`}
+              className="block space-y-2 rounded-card border border-line bg-surface p-4 transition hover:border-ink/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-ink">{vendorName}</p>
+                  <p className="truncate text-sm text-muted">for {customerName}</p>
+                </div>
+                <StatusPill status={order.status} />
               </div>
-              <StatusPill status={order.status} />
-            </div>
-            <p className="text-sm text-muted">
-              {items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
-            </p>
-            <div className="flex items-center justify-between border-t border-line/60 pt-2">
-              <span className="text-xs text-muted">
-                {dayLabelIST(order.deliverOn)} · {order.address.slice(0, 50)}
-              </span>
-              <span className="font-bold text-ink tabular-nums">
-                {formatINR(order.totalPaise)}
-              </span>
-            </div>
+              <p className="line-clamp-2 text-sm text-muted">{items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p>
+              <div className="flex items-center justify-between gap-3 border-t border-line/60 pt-2 text-xs text-muted">
+                <span className="min-w-0 truncate">
+                  <span className="font-mono text-ink">{order.number}</span> · {timeFmt.format(new Date(order.createdAt))} · {paymentText(order)}
+                </span>
+                <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">{formatINR(order.totalPaise)}</span>
+              </div>
+            </Link>
           </li>
         ))}
       </ul>
+
+      <div className="hidden overflow-x-auto rounded-card border border-line bg-surface md:block">
+        <table className="w-full min-w-[860px] text-left text-sm">
+          <thead className="border-b border-line bg-bg text-xs font-semibold text-muted">
+            <tr>
+              <th scope="col" className="whitespace-nowrap px-4 py-2.5 font-semibold">Order</th>
+              <th scope="col" className="whitespace-nowrap px-4 py-2.5 font-semibold">Store and household</th>
+              <th scope="col" className="whitespace-nowrap px-4 py-2.5 font-semibold">Items</th>
+              <th scope="col" className="whitespace-nowrap px-4 py-2.5 font-semibold">Deliver</th>
+              <th scope="col" className="whitespace-nowrap px-4 py-2.5 font-semibold">Payment</th>
+              <th scope="col" className="whitespace-nowrap px-4 py-2.5 text-right font-semibold">Total</th>
+              <th scope="col" className="whitespace-nowrap px-4 py-2.5 font-semibold">Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {orders.map(({ order, items, vendorName, vendorSlug, customerName }) => (
+              <tr key={order.id} className="transition-colors hover:bg-bg/60">
+                <td className="px-4 py-3 align-top">
+                  <Link href={`/admin/orders/${order.id}`} className="font-mono text-[13px] font-semibold text-accent hover:underline">
+                    {order.number}
+                  </Link>
+                  <p className="mt-0.5 whitespace-nowrap text-xs text-muted">{timeFmt.format(new Date(order.createdAt))}</p>
+                </td>
+                <td className="max-w-[220px] px-4 py-3 align-top">
+                  <Link href={`/merchant-panel/${vendorSlug}/orders`} className="block truncate font-medium text-ink hover:underline">
+                    {vendorName}
+                  </Link>
+                  <p className="truncate text-xs text-muted">for {customerName}</p>
+                </td>
+                <td className="max-w-[260px] px-4 py-3 align-top text-muted">
+                  <p className="line-clamp-2">{items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p>
+                </td>
+                <td className="whitespace-nowrap px-4 py-3 align-top text-muted">{dayLabelIST(order.deliverOn)}</td>
+                <td className="whitespace-nowrap px-4 py-3 align-top text-muted">{paymentText(order)}</td>
+                <td className="px-4 py-3 text-right align-top font-semibold tabular-nums text-ink">{formatINR(order.totalPaise)}</td>
+                <td className="px-4 py-3 align-top">
+                  <StatusPill status={order.status} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

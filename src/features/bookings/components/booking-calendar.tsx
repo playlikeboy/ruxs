@@ -7,7 +7,8 @@ import { formatINR } from "@/core/money";
 import { istMinutes, layoutLanes } from "@/core/calendar";
 import { formatSlotTime, MODE_LABEL } from "@/core/booking";
 import { cn } from "@/components/ui/cn";
-import { SessionActions } from "./booking-buttons";
+import { CollectCashButton, SessionActions } from "./booking-buttons";
+import { cashStillDue, providerPaymentText } from "@/features/bookings/payment-text";
 import { KidsBookingActions } from "@/features/kids/components/provider-booking-actions";
 
 export interface CalEvent {
@@ -80,6 +81,8 @@ export function BookingCalendar(p: {
 }) {
   const [selected, setSelected] = useState<CalEvent | null>(null);
   const [nowMin, setNowMin] = useState<number | null>(null);
+  // After an action refreshes the page, the open sheet shows the fresh row, not the one that was tapped.
+  const live = selected ? (p.events.find((e) => e.kind === selected.kind && e.id === selected.id) ?? selected) : null;
 
   useEffect(() => {
     const tick = () => setNowMin(istMinutes(new Date()));
@@ -138,7 +141,7 @@ export function BookingCalendar(p: {
 
       <Legend />
 
-      {selected && <DetailSheet slug={p.slug} event={selected} onClose={() => setSelected(null)} />}
+      {live && <DetailSheet slug={p.slug} event={live} onClose={() => setSelected(null)} />}
     </div>
   );
 }
@@ -328,6 +331,8 @@ function DetailSheet({ slug, event: e, onClose }: { slug: string; event: CalEven
   const start = new Date(e.start);
   const ModeIcon = MODE_ICON[e.mode] ?? Clock;
   const closeRef = useRef<HTMLButtonElement>(null);
+  const payment = providerPaymentText(e);
+  const due = cashStillDue(e);
 
   // Move focus into the sheet while it is open and hand it back to the booking that opened it.
   useEffect(() => {
@@ -391,8 +396,9 @@ function DetailSheet({ slug, event: e, onClose }: { slug: string; event: CalEven
           </div>
           <div className="flex gap-3">
             <dt className="w-20 shrink-0 text-muted">Payment</dt>
-            <dd className="text-ink tabular-nums">
-              {formatINR(e.pricePaise)} · {e.paymentMode === "online" ? "Online" : "Pay at session"} <span className="text-muted">({e.paymentStatus.replaceAll("_", " ")})</span>
+            <dd className="text-ink">
+              <span className="tabular-nums">{formatINR(e.pricePaise)}</span>
+              <span className={cn("block text-xs", payment.tone === "good" ? "text-good" : payment.tone === "warn" ? "text-warn" : "text-muted")}>{payment.text}</span>
             </dd>
           </div>
           {e.notes && (
@@ -407,18 +413,32 @@ function DetailSheet({ slug, event: e, onClose }: { slug: string; event: CalEven
           </div>
         </dl>
 
-        {e.kind === "kids" && (e.status === "requested" || e.status === "confirmed") && (
+        {e.kind === "kids" && (e.status === "requested" || e.status === "confirmed" || due) && (
           <div className="mt-6 border-t border-line pt-4">
             <p className="mb-2 text-xs text-muted">
-              {e.status === "requested" ? "A parent asked for this session. Accept to confirm it, or decline with a reason." : start <= new Date() ? "Session started. Mark it done once it is over." : "You can cancel; the parent is told."}
+              {due
+                ? "The class is done but the fee is still due. Record it once the parent pays you."
+                : e.status === "requested"
+                  ? "A parent asked for this session. Accept to confirm it, or decline with a reason."
+                  : start <= new Date()
+                    ? "Session started. Mark how it went once it is over."
+                    : "You can cancel; the parent is told."}
             </p>
-            <KidsBookingActions slug={slug} bookingId={e.id} status={e.status} started={start <= new Date()} />
+            <KidsBookingActions slug={slug} bookingId={e.id} status={e.status} started={start <= new Date()} paymentMode={e.paymentMode} paymentStatus={e.paymentStatus} />
           </div>
         )}
-        {e.kind === "service" && e.status === "confirmed" && (
+        {e.kind === "service" && (e.status === "confirmed" || due) && (
           <div className="mt-6 border-t border-line pt-4">
-            <p className="mb-2 text-xs text-muted">{start <= new Date() ? "Session started. Mark how it went to release payment." : "You can cancel; the client is told and refunded if they paid online."}</p>
-            <SessionActions slug={slug} bookingId={e.id} started={start <= new Date()} />
+            <p className="mb-2 text-xs text-muted">
+              {due
+                ? "The session is done but the fee is still due. Record it once the client pays you."
+                : start <= new Date()
+                  ? e.paymentMode === "online"
+                    ? "Session started. Mark how it went so the online payment reaches your earnings."
+                    : "Session started. Mark how it went."
+                  : "You can cancel; the client is told and refunded if they paid online."}
+            </p>
+            {due ? <CollectCashButton slug={slug} bookingId={e.id} /> : <SessionActions slug={slug} bookingId={e.id} started={start <= new Date()} payAtSession={e.paymentMode !== "online"} />}
           </div>
         )}
       </div>

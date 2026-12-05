@@ -104,6 +104,13 @@ export const bookings = pgTable(
     status: text("status").notNull().default("confirmed"), // held, confirmed, done, no_show, cancelled
     heldUntil: timestamp("held_until", { withTimezone: true }), // unpaid online bookings release the slot after this
     cancelReason: text("cancel_reason"),
+    // Status tracking and money state (0027, docs/CLASS_PAYMENTS_AND_PAYOUTS.md)
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }), // marked done or no-show
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelledBy: text("cancelled_by"), // household, provider, admin, system
+    collectedAt: timestamp("collected_at", { withTimezone: true }), // pay-at-session cash received by the provider
+    refundPaise: integer("refund_paise").notNull().default(0), // owed (refund_due) or returned (refunded)
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -116,5 +123,7 @@ export const bookings = pgTable(
     check("bookings_payment_mode_check", sql`${t.paymentMode} in ('online', 'pay_at_session')`),
     check("bookings_payment_status_check", sql`${t.paymentStatus} in ('unpaid', 'paid', 'refund_due', 'refunded')`),
     check("bookings_price_check", sql`${t.pricePaise} >= 0`), // 0026
+    check("bookings_cancelled_by_check", sql`${t.cancelledBy} is null or ${t.cancelledBy} in ('household', 'provider', 'admin', 'system')`), // 0027
+    check("bookings_refund_check", sql`${t.refundPaise} >= 0 and ${t.refundPaise} <= ${t.pricePaise}`), // 0027
   ]
 );

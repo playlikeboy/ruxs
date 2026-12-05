@@ -1,84 +1,117 @@
-import Link from "next/link";
-import { getAdminTickets } from "@/features/support/queries";
-import { AdminTicketRow } from "@/features/support/components/admin-ticket-row";
-import { AdminPagination } from "@/features/admin/components/admin-pagination";
+import { redirect } from "next/navigation";
+import { ExportCsvLink, exportCsvHref } from "@/components/ui/export-csv-link";
+import { listHref, parsePage, pick } from "@/core/admin-lists";
 import { TICKET_CATEGORIES } from "@/core/tickets";
+import { getAdminAssignees, getAdminTicketList } from "@/features/admin/ops-queries";
+import { AdminTicketCard } from "@/features/support/components/admin-ticket-card";
+import { AdminPagination } from "@/features/admin/components/admin-pagination";
+import { AdminEmpty, AdminFilterBar, AdminPage, AdminPageHeader, AdminPills, FilterSearch, FilterSelect } from "@/features/admin/components/admin-ui";
 
 export const metadata = { title: "Tickets" };
 
-const STATUS_FILTERS = [
-  { v: "", t: "All statuses" },
-  { v: "open", t: "Open" },
-  { v: "in_progress", t: "In progress" },
-  { v: "resolved", t: "Resolved" },
-  { v: "closed", t: "Closed" },
-];
+const STATUSES = ["active", "open", "in_progress", "resolved", "closed"] as const;
+const PRIORITIES = ["urgent", "high", "medium", "low"] as const;
 
 export default async function AdminTicketsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; category?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; category?: string; priority?: string; owner?: string; q?: string; page?: string }>;
 }) {
-  const { status: rawStatus, category: rawCategory, page } = await searchParams;
-  const status = STATUS_FILTERS.some((f) => f.v === rawStatus) ? rawStatus : "";
-  const category = rawCategory && rawCategory in TICKET_CATEGORIES ? rawCategory : "";
-  const currentPage = Math.max(1, parseInt(page ?? "1", 10) || 1);
+  const sp = await searchParams;
+  const status = pick(sp.status, STATUSES);
+  const priority = pick(sp.priority, PRIORITIES);
+  const category = sp.category && sp.category in TICKET_CATEGORIES ? sp.category : "";
+  const q = (sp.q ?? "").trim().slice(0, 80);
+  const page = parsePage(sp.page);
 
-  const { tickets, total, totalPages, limit } = await getAdminTickets({
-    status: status || undefined,
-    category: category || undefined,
-    page: currentPage,
-    limit: 20,
-  });
+  const assignees = await getAdminAssignees();
+  const me = assignees.find((a) => a.isMe);
+  const owner = sp.owner === "none" || assignees.some((a) => a.id === sp.owner) ? sp.owner! : sp.owner === "me" && me ? me.id : "";
+
+  const data = await getAdminTicketList({ status: status || undefined, priority: priority || undefined, category: category || undefined, assigneeId: owner || undefined, q: q || undefined, page, limit: 20 });
+  const filters = { status, priority, category, owner, q };
+  if (page > data.totalPages) redirect(listHref("/admin/tickets", { ...filters, page: data.totalPages }));
+  const filtered = Boolean(priority || category || owner || q);
+  const c = data.counts;
+  const all = Object.values(c).reduce((a, b) => a + b, 0);
+
+  const tabs = [
+    { v: "", t: "All", n: all },
+    { v: "active", t: "Needs work", n: (c.open ?? 0) + (c.in_progress ?? 0) },
+    { v: "open", t: "Open", n: c.open ?? 0 },
+    { v: "in_progress", t: "In progress", n: c.in_progress ?? 0 },
+    { v: "resolved", t: "Resolved", n: c.resolved ?? 0 },
+    { v: "closed", t: "Closed", n: c.closed ?? 0 },
+  ];
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Support Tickets &amp; Disputes</h1>
-        <p className="mt-1 text-sm text-muted">
-          Manage household disputes, delivery issues, store reports, and platform queries.
-        </p>
-      </div>
+    <AdminPage>
+      <AdminPageHeader title="Tickets and disputes" description="Disputes, delivery problems, store reports and questions from households. Urgent and open tickets come first." />
 
-      <nav aria-label="Filter by status" className="flex flex-wrap items-center gap-2 pb-1">
-        {STATUS_FILTERS.map((f) => {
-          const params = new URLSearchParams();
-          if (f.v) params.set("status", f.v);
-          if (category) params.set("category", category);
-          const href = params.toString() ? `/admin/tickets?${params.toString()}` : "/admin/tickets";
-          const isActive = status === f.v;
+      <AdminPills label="Filter by status" items={tabs.map((f) => ({ href: listHref("/admin/tickets", { ...filters, status: f.v }), text: f.t, active: status === f.v, count: f.n }))} />
 
-          return (
-            <Link
-              key={f.t}
-              href={href}
-              aria-current={isActive ? "page" : undefined}
-              className={
-                "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors " +
-                (isActive
-                  ? "border-ink bg-ink text-white"
-                  : "border-line bg-surface text-muted hover:border-ink/40 hover:text-ink")
-              }
-            >
-              {f.t}
-            </Link>
-          );
-        })}
-      </nav>
+      <AdminFilterBar action="/admin/tickets" hidden={{ status }} clearHref={listHref("/admin/tickets", { status })} filtered={filtered}>
+        <FilterSearch defaultValue={q} placeholder="Ticket number, subject, household, phone, store" label="Search tickets" />
+        <FilterSelect
+          name="priority"
+          label="Priority"
+          defaultValue={priority}
+          options={[{ value: "", label: "Any priority" }, { value: "urgent", label: "Urgent" }, { value: "high", label: "High" }, { value: "medium", label: "Medium" }, { value: "low", label: "Low" }]}
+        />
+        <FilterSelect
+          name="category"
+          label="Type"
+          defaultValue={category}
+          options={[{ value: "", label: "Any type" }, ...Object.entries(TICKET_CATEGORIES).map(([value, meta]) => ({ value, label: meta.label }))]}
+        />
+        <FilterSelect
+          name="owner"
+          label="Owner"
+          defaultValue={owner}
+          options={[{ value: "", label: "Anyone" }, { value: "none", label: "No owner" }, ...assignees.map((a) => ({ value: a.id, label: a.isMe ? `${a.label} (you)` : a.label }))]}
+        />
+      </AdminFilterBar>
 
-      {tickets.length === 0 ? (
-        <div className="rounded-card border border-line bg-surface p-12 text-center text-sm text-muted">
-          No support tickets match the current filters.
-        </div>
+      <p className="text-sm text-muted" aria-live="polite">
+        <span className="font-semibold tabular-nums text-ink">{data.total}</span> {data.total === 1 ? "ticket" : "tickets"}
+      </p>
+      <ExportCsvLink href={exportCsvHref("/admin/export/tickets", filters)} count={data.total} />
+
+      {data.tickets.length === 0 ? (
+        <AdminEmpty
+          title={filtered || status ? "No tickets match these filters" : "No tickets yet"}
+          hint={filtered || status ? "Try another status or clear the filters." : "Tickets show here when a household asks for help in the app."}
+        />
       ) : (
         <ul className="space-y-3">
-          {tickets.map((t) => (
-            <AdminTicketRow
+          {data.tickets.map((t) => (
+            <AdminTicketCard
               key={t.id}
+              assignees={assignees}
+              defaultOpen={data.tickets.length === 1 && Boolean(q)}
               ticket={{
-                ...t,
+                id: t.id,
+                number: t.number,
+                userId: t.userId,
+                userName: t.userName,
+                userPhone: t.userPhone,
+                userEmail: t.userEmail,
+                vendorId: t.vendorId,
+                vendorName: t.vendorName,
+                category: t.category,
+                subject: t.subject,
+                description: t.description,
+                orderId: t.orderId,
+                orderNumber: t.orderNumber,
+                bookingId: t.bookingId,
+                bookingNumber: t.bookingNumber,
+                status: t.status,
+                priority: t.priority,
+                adminNotes: t.adminNotes,
+                resolution: t.resolution,
+                assigneeId: t.assigneeId,
+                assignee: t.assignee,
                 createdAt: t.createdAt.toISOString(),
-                updatedAt: t.updatedAt.toISOString(),
                 resolvedAt: t.resolvedAt ? t.resolvedAt.toISOString() : null,
               }}
             />
@@ -86,12 +119,7 @@ export default async function AdminTicketsPage({
         </ul>
       )}
 
-      <AdminPagination
-        page={currentPage}
-        totalPages={totalPages}
-        totalItems={total}
-        limit={limit}
-      />
-    </div>
+      <AdminPagination page={data.page} totalPages={data.totalPages} totalItems={data.total} limit={data.limit} />
+    </AdminPage>
   );
 }

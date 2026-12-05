@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { NewVendorScreen } from "@/features/admin/components/new-vendor-screen";
 import { getOnboardCategories } from "@/features/admin/queries";
 import { getCategories } from "@/features/platform/queries";
-import { getApplication } from "@/features/applications/queries";
+import { getApplication, getApplicationDuplicates } from "@/features/applications/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -34,5 +34,6 @@ export default async function NewVendorOfTypePage({
   const [categories, app] = await Promise.all([getOnboardCategories(), validId ? getApplication(validId) : null]);
   const chosen = resolve(categories, type);
   // Unknown type: show the picker with a note rather than a dead end.
-  return <NewVendorScreen categories={categories} categoryId={chosen?.id} unknownType={chosen ? undefined : type} app={app} />;
+  const duplicates = app ? await getApplicationDuplicates(app) : null;
+  return <NewVendorScreen categories={categories} categoryId={chosen?.id} unknownType={chosen ? undefined : type} app={app} duplicates={duplicates} />;
 }

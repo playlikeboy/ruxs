@@ -5,6 +5,7 @@ import { storeOrders, storeProducts, storeStockAlerts, storeStockMovements } fro
 import { requireAdmin } from "@/lib/auth/session";
 import { calculatePagination } from "@/core/pagination";
 import { STORE_STOCK_REASONS, type StoreStockReason } from "@/core/store";
+import { codRecordColumns } from "./seller-orders";
 
 /**
  * Seller-portal reads the first backend pass did not cover: the store-wide
@@ -42,12 +43,21 @@ export function parseStockReason(v: string | string[] | undefined): StoreStockRe
 }
 
 /** /seller-portal/inventory: every stock change across the catalogue, newest first. */
-export async function getSellerStockLog(opts: { reason?: StoreStockReason | "all"; page?: number } = {}): Promise<SellerStockLog> {
+export async function getSellerStockLog(opts: { reason?: StoreStockReason | "all"; page?: number; q?: string } = {}): Promise<SellerStockLog> {
   await requireAdmin();
   const db = getDb();
   const reason = opts.reason ?? "all";
-  const where = reason === "all" ? undefined : eq(storeStockMovements.reason, reason);
-  const [totalRow] = await db.select({ n: count() }).from(storeStockMovements).where(where);
+  // `q` narrows to products whose name or SKU contains it (% and _ are literal).
+  const q = opts.q?.trim().replace(/[\\%_]/g, "\\$&");
+  const where = and(
+    reason === "all" ? undefined : eq(storeStockMovements.reason, reason),
+    q ? or(ilike(storeProducts.name, `%${q}%`), ilike(storeProducts.sku, `%${q}%`)) : undefined
+  );
+  const [totalRow] = await db
+    .select({ n: count() })
+    .from(storeStockMovements)
+    .innerJoin(storeProducts, eq(storeStockMovements.productId, storeProducts.id))
+    .where(where);
   const total = totalRow?.n ?? 0;
   const pg = calculatePagination(total, { page: opts.page, defaultPageSize: 40, maxPageSize: 100 });
   const rows = await db
@@ -56,7 +66,7 @@ export async function getSellerStockLog(opts: { reason?: StoreStockReason | "all
     .innerJoin(storeProducts, eq(storeStockMovements.productId, storeProducts.id))
     .leftJoin(storeOrders, eq(storeStockMovements.orderId, storeOrders.id))
     .where(where)
-    .orderBy(desc(storeStockMovements.createdAt))
+    .orderBy(desc(storeStockMovements.createdAt), desc(storeStockMovements.id))
     .limit(pg.pageSize)
     .offset(pg.offset);
   return {
@@ -119,6 +129,10 @@ export interface SellerCustomerRow {
   /** Every order, including cancelled, returned and unpaid ones. */
   allOrders: number;
   lastOrderAt: Date;
+  /** Cash-on-delivery record: delivered, came back undelivered, cancelled before dispatch. */
+  codDelivered: number;
+  codRefused: number;
+  codCancelled: number;
 }
 
 export interface SellerCustomerList {
@@ -163,6 +177,7 @@ export async function getSellerCustomers(opts: { q?: string; page?: number } = {
       spentPaise: spent,
       allOrders: count(),
       lastOrderAt,
+      ...codRecordColumns,
     })
     .from(storeOrders)
     .where(and(matching))

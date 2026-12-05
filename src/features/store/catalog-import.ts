@@ -7,6 +7,7 @@ import { parseProductImportCsv, parseStockCsv, type CsvRowError } from "./csv";
 import { storeProductSchema } from "./schemas";
 import { isUniqueViolation, type StoreDb } from "./settings";
 import { queueBackInStock } from "./stock-alerts";
+import { planStockChanges } from "./stock-plan";
 import type { StoreBulkStockResult, StoreImportResult } from "./types";
 
 /**
@@ -156,7 +157,7 @@ export async function importStoreProductsCore(db: StoreDb, input: { csv: string;
  */
 export async function bulkUpdateStockCore(
   db: StoreDb,
-  input: { mode: "set" | "add"; rows?: { sku: string; qty: number }[]; csv?: string; note?: string | null; actorId: string; now?: Date }
+  input: { mode: "set" | "add"; rows?: { sku: string; qty: number }[]; csv?: string; note?: string | null; actorId: string; now?: Date; dryRun?: boolean }
 ): Promise<StoreBulkStockResult> {
   const now = input.now ?? new Date();
   const errors: CsvRowError[] = [];
@@ -178,8 +179,21 @@ export async function bulkUpdateStockCore(
   }
   if (rows.length === 0) return { updated: 0, unchanged: 0, errors };
 
+  if (input.dryRun) {
+    // A check: read without locking, plan the same changes, write nothing.
+    const products = await db
+      .select({ sku: storeProducts.sku, stock: storeProducts.stock })
+      .from(storeProducts)
+      .where(inArray(storeProducts.sku, rows.map((r) => r.sku)));
+    const plan = planStockChanges(input.mode, rows, new Map(products.map((p) => [p.sku, p.stock])));
+    errors.push(...plan.errors);
+    errors.sort((a, b) => a.line - b.line);
+    return { dryRun: true, updated: plan.changes.length, unchanged: plan.unchanged, errors, changes: plan.changes.slice(0, 200) };
+  }
+
   let updated = 0;
   let unchanged = 0;
+  const made: { sku: string; from: number; to: number }[] = [];
   const backInStock: string[] = [];
   try {
     await db.transaction(async (tx) => {
@@ -220,6 +234,7 @@ export async function bulkUpdateStockCore(
         });
         if (cameBackInStock(target, delta)) backInStock.push(p.id);
         changes.push({ sku: r.sku, from: p.stock, to: target });
+        made.push({ sku: r.sku, from: p.stock, to: target });
         updated++;
       }
       if (updated > 0) {
@@ -232,9 +247,9 @@ export async function bulkUpdateStockCore(
     });
   } catch (err) {
     console.error("[store] bulk stock update failed", err instanceof Error ? err.message : err);
-    return { updated: 0, unchanged: 0, errors: [{ line: 1, sku: null, message: "Could not update stock. Nothing was changed." }, ...errors] };
+    return { dryRun: true, updated: 0, unchanged: 0, errors: [{ line: 1, sku: null, message: "Could not update stock. Nothing was changed." }, ...errors] };
   }
   queueBackInStock(backInStock);
   errors.sort((a, b) => a.line - b.line);
-  return { updated, unchanged, errors };
+  return { updated, unchanged, errors, dryRun: false, changes: made.slice(0, 200) };
 }

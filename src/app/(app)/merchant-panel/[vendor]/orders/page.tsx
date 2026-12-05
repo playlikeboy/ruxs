@@ -1,4 +1,5 @@
 import { requireVendorModule } from "@/lib/auth/session";
+import { ExportCsvLink, exportCsvHref } from "@/components/ui/export-csv-link";
 import { formatINR } from "@/core/money";
 import type { ShopOrderStatus } from "@/core/shop";
 import { SLOT_LABEL } from "@/config/service-kinds";
@@ -33,14 +34,19 @@ export default async function MerchantOrdersPage({
   searchParams: Promise<{ view?: string }>;
 }) {
   const { vendor: slug } = await params;
-  const [, { view: rawView }] = await Promise.all([requireVendorModule(slug, "orders"), searchParams]);
+  const [access, { view: rawView }] = await Promise.all([requireVendorModule(slug, "orders"), searchParams]);
   const view = rawView === "done" ? "done" : "open";
   const { orders } = await getVendorShopOrders(slug, view);
   const base = `/merchant-panel/${slug}/orders`;
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <PageHeader title="Orders" description="One-time orders from the RUXs app. Daily plans are on Today." />
+      <PageHeader
+        title="Orders"
+        description="One-time orders from the RUXs app. Daily plans are on Today."
+        // The file is the whole history for this tab, not only the cards below. Drivers cannot export.
+        action={access.role !== "driver" ? <ExportCsvLink href={exportCsvHref(`/merchant-panel/${slug}/export/orders`, { view })} /> : undefined}
+      />
 
       <SegmentedLinks
         className="w-full max-w-xs"

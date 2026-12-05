@@ -33,7 +33,7 @@ export function dayHeading(key: string, todayKey: string): string {
 /** Class booking status as a Pill tone: good once confirmed or done, warn while waiting, bad when cancelled. */
 export function classStatusTone(status: string, startsAt: Date): PillTone {
   if (status === "confirmed" || status === "completed") return "good";
-  if (status === "cancelled") return "bad";
+  if (status === "cancelled" || status === "no_show") return "bad";
   if (status === "held") return startsAt > new Date() ? "warn" : "neutral";
   return "neutral";
 }

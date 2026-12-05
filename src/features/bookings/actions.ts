@@ -7,18 +7,20 @@ import { and, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { availabilityBlocks, availabilityRules, bookings, categories, services, vendors } from "@/db/schema";
 import { requireUser, requireVendorAccess } from "@/lib/auth/session";
-import { canCancelBooking, isValidRule, openSlots, rulesOverlap } from "@/core/booking";
+import { isValidRule, openSlots, rulesOverlap } from "@/core/booking";
 import { allowedCategoryIds, canUseModule, toVendorType } from "@/core/vendor-types";
 import { hasItemTable, provisionItemDetails } from "@/features/vendor-types/tables";
 import { rupeesToPaise } from "@/core/money";
 import { todayIST } from "@/core/time";
 import { addressLine, deliveryCheck, ensureCustomer, loadProfile } from "@/features/consumer/household";
 import { getBookableService } from "./queries";
+import { cancelSession, closeSession, collectCash } from "./session-service";
 import {
   availabilitySchema,
   bookingIdSchema,
   bookingRulesSchema,
   bookSessionSchema,
+  collectCashSchema,
   markBookingSchema,
   removeTimeOffSchema,
   saveServiceSchema,
@@ -103,7 +105,7 @@ export async function bookSession(input: unknown) {
       // Release unpaid holds that ran out.
       await tx
         .update(bookings)
-        .set({ status: "cancelled", cancelReason: "Payment not completed in time", updatedAt: now })
+        .set({ status: "cancelled", cancelReason: "Payment not completed in time", cancelledBy: "system", cancelledAt: now, updatedAt: now })
         .where(and(eq(bookings.vendorId, vendor.id), eq(bookings.status, "held"), lt(bookings.heldUntil, now)));
 
       // Re-check the slot against the provider's hours, time off and live bookings.
@@ -146,6 +148,7 @@ export async function bookSession(input: unknown) {
           paymentStatus: "unpaid",
           notes: data.notes || null,
           status: online ? "held" : "confirmed",
+          confirmedAt: online ? null : now,
           heldUntil: online ? new Date(now.getTime() + HOLD_MINUTES * 60_000) : null,
         })
         .returning({ id: bookings.id });
@@ -167,102 +170,96 @@ export async function bookSession(input: unknown) {
   }
 }
 
-/** Household cancels before the provider's cutoff. Paid sessions become a refund for admin. */
+/**
+ * Household cancels before the session starts. Before the provider's cutoff a
+ * paid session is refunded in full; inside it the late-cancel charge applies.
+ */
 export async function cancelMyBooking(input: unknown) {
   const parsed = bookingIdSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid booking");
   const user = await requireUser();
+  const res = await cancelSession({ kind: "booking", id: parsed.data.bookingId, scope: { actor: "household", userId: user.id }, reason: "Cancelled by you" });
+  if (!res.ok) return fail(res.error === "Booking not found." ? "Booking not found" : res.error);
+  if (res.already) return fail("This session can't be cancelled");
+
   const db = getDb();
   const [row] = await db
-    .select({ booking: bookings, cutoff: vendors.cancelCutoffHours, slug: vendors.slug, serviceName: services.name })
+    .select({ booking: bookings, slug: vendors.slug, serviceName: services.name })
     .from(bookings)
     .innerJoin(vendors, eq(bookings.vendorId, vendors.id))
     .leftJoin(services, eq(bookings.serviceId, services.id))
-    .where(and(eq(bookings.id, parsed.data.bookingId), eq(bookings.userId, user.id)))
+    .where(eq(bookings.id, parsed.data.bookingId))
     .limit(1);
-  if (!row) return fail("Booking not found");
-  if (!["held", "confirmed"].includes(row.booking.status)) return fail("This session can't be cancelled");
-  if (row.booking.status === "confirmed" && !canCancelBooking(row.booking.startsAt, new Date(), row.cutoff)) {
-    return fail(`Sessions can be cancelled up to ${row.cutoff} hours before they start`);
-  }
-  const [updated] = await db
-    .update(bookings)
-    .set({
-      status: "cancelled",
-      cancelReason: "Cancelled by you",
-      ...(row.booking.paymentStatus === "paid" ? { paymentStatus: "refund_due" } : {}),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(bookings.id, row.booking.id), eq(bookings.status, row.booking.status)))
-    .returning({ id: bookings.id });
-  if (!updated) return fail("This session just changed. Refresh and try again.");
   revalidatePath("/app/bookings");
-  revalidatePath(`/app/bookings/${row.booking.id}`);
-  revalidateProvider(row.slug);
-  if (row.booking.status === "confirmed") {
-    notifyVendorAfter(row.booking.vendorId, {
-      kind: "vendor.booking.cancelled",
-      slug: row.slug,
-      number: row.booking.number,
-      customerName: "A client",
-      serviceName: row.serviceName ?? "Session",
-      startsAt: row.booking.startsAt,
-    });
+  revalidatePath(`/app/bookings/${parsed.data.bookingId}`);
+  if (row) {
+    revalidateProvider(row.slug);
+    if (res.wasConfirmed) {
+      notifyVendorAfter(row.booking.vendorId, {
+        kind: "vendor.booking.cancelled",
+        slug: row.slug,
+        number: row.booking.number,
+        customerName: "A client",
+        serviceName: row.serviceName ?? "Session",
+        startsAt: row.booking.startsAt,
+      });
+    }
   }
-  return { ok: true as const };
+  return { ok: true as const, late: res.late, refundPaise: res.refundPaise, chargedPaise: res.chargedPaise };
 }
 
-/** Provider closes a session: done or no-show release online money to earnings; cancel refunds it. */
+/**
+ * Provider closes a session: done or no-show post the earning for a session
+ * paid online (on hold, see docs/CLASS_PAYMENTS_AND_PAYOUTS.md); cancel refunds it.
+ */
 export async function markBooking(input: unknown) {
   const parsed = markBookingSchema.safeParse(input);
   if (!parsed.success) return fail("Invalid input");
   const access = await requireVendorAccess(parsed.data.slug, ["owner", "staff"]);
-  const db = getDb();
-  const [booking] = await db
-    .select()
-    .from(bookings)
-    .where(and(eq(bookings.id, parsed.data.bookingId), eq(bookings.vendorId, access.vendorId)))
-    .limit(1);
-  if (!booking || booking.status !== "confirmed") return fail("This session is already closed");
+  const scope = { actor: "provider" as const, vendorId: access.vendorId, userId: access.user.id };
+  const { outcome, bookingId } = parsed.data;
 
-  const outcome = parsed.data.outcome;
-  if (outcome !== "cancelled" && new Date() < booking.startsAt) return fail("You can close a session once it has started");
-
-  const [updated] = await db
-    .update(bookings)
-    .set(
-      outcome === "cancelled"
-        ? {
-            status: "cancelled",
-            cancelReason: parsed.data.reason || "Cancelled by the provider",
-            ...(booking.paymentStatus === "paid" ? { paymentStatus: "refund_due" } : {}),
-            updatedAt: new Date(),
-          }
-        : {
-            status: outcome,
-            // Pay-at-session money is collected in person when the session happens.
-            ...(booking.paymentMode === "pay_at_session" && outcome === "done" ? { paymentStatus: "paid" } : {}),
-            updatedAt: new Date(),
-          }
-    )
-    .where(and(eq(bookings.id, booking.id), eq(bookings.status, "confirmed")))
-    .returning({ id: bookings.id });
-  if (!updated) return fail("This session just changed. Refresh and try again.");
+  const res =
+    outcome === "cancelled"
+      ? await cancelSession({ kind: "booking", id: bookingId, scope, reason: parsed.data.reason || "Cancelled by the provider" })
+      : await closeSession({ kind: "booking", id: bookingId, scope, outcome: outcome === "done" ? "attended" : "no_show", cashCollected: parsed.data.cashCollected });
+  if (!res.ok) return fail(res.error === "Booking not found." ? "This session is already closed" : res.error);
+  if ("already" in res && res.already) return fail("This session is already closed");
 
   revalidateProvider(parsed.data.slug);
-  revalidatePath(`/app/bookings/${booking.id}`);
+  revalidatePath(`/merchant-panel/${parsed.data.slug}/earnings`);
+  revalidatePath(`/app/bookings/${bookingId}`);
   if (outcome === "cancelled") {
-    const serviceName = booking.serviceId
-      ? (await db.select({ name: services.name }).from(services).where(eq(services.id, booking.serviceId)).limit(1))[0]?.name
-      : undefined;
-    notifyAfter([booking.userId], {
-      kind: "customer.booking.cancelled",
-      serviceName: serviceName ?? "Your session",
-      vendorName: access.vendor.name,
-      startsAt: booking.startsAt,
-      reason: parsed.data.reason,
-    });
+    const db = getDb();
+    const [row] = await db
+      .select({ userId: bookings.userId, startsAt: bookings.startsAt, serviceName: services.name })
+      .from(bookings)
+      .leftJoin(services, eq(bookings.serviceId, services.id))
+      .where(eq(bookings.id, bookingId))
+      .limit(1);
+    if (row) {
+      notifyAfter([row.userId], {
+        kind: "customer.booking.cancelled",
+        serviceName: row.serviceName ?? "Your session",
+        vendorName: access.vendor.name,
+        startsAt: row.startsAt,
+        reason: parsed.data.reason,
+      });
+    }
   }
+  return { ok: true as const };
+}
+
+/** The provider received the fee for a pay-at-session booking that was closed as "payment due". */
+export async function collectBookingCash(input: unknown) {
+  const parsed = collectCashSchema.safeParse(input);
+  if (!parsed.success) return fail("Invalid input");
+  const access = await requireVendorAccess(parsed.data.slug, ["owner", "staff"]);
+  const res = await collectCash({ kind: "booking", id: parsed.data.bookingId, scope: { actor: "provider", vendorId: access.vendorId, userId: access.user.id } });
+  if (!res.ok) return fail(res.error);
+  revalidateProvider(parsed.data.slug);
+  revalidatePath(`/merchant-panel/${parsed.data.slug}/earnings`);
+  revalidatePath(`/app/bookings/${parsed.data.bookingId}`);
   return { ok: true as const };
 }
 

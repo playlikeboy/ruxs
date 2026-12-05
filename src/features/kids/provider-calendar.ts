@@ -59,7 +59,7 @@ function toRow(r: Raw, now: Date): KidsCalendarRow {
       mode: b.deliveryMode,
       address: b.address,
       pricePaise: b.priceSnapshotPaise + b.materialFeeSnapshotPaise,
-      paymentMode: "pay_at_session",
+      paymentMode: b.paymentMode,
       paymentStatus: b.paymentStatus,
       notes: r.childNotes,
     },
@@ -96,7 +96,7 @@ export async function getKidsBookingListRows(vendorId: string, tab: "upcoming" |
       : tab === "past"
         ? and(
             eq(kidsServiceBookings.vendorId, vendorId),
-            or(and(lt(kidsServiceBookings.endsAt, now), inArray(status, ["confirmed", "completed"])), eq(status, "completed"))
+            or(and(lt(kidsServiceBookings.endsAt, now), inArray(status, ["confirmed", "completed", "no_show"])), inArray(status, ["completed", "no_show"]))
           )
         : and(eq(kidsServiceBookings.vendorId, vendorId), eq(status, "cancelled"));
   const rows = await baseQuery()
